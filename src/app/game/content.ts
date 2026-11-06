@@ -1,4 +1,5 @@
 // All the tunable game data lives here: stations, bots, upgrades, models, implants and jokes.
+import type { Game } from './game';
 
 export type Stage = 'code' | 'test' | 'ship';
 export type StationId = Stage | 'lab';
@@ -109,6 +110,7 @@ export interface UpgradeDef {
   win?: boolean;
 }
 
+// prettier-ignore
 export const UPGRADES: UpgradeDef[] = [
   // --- your own two hands ---
   { id: 'kbd', name: 'Mechanical Keyboard', emoji: '⌨️', cost: 10, fx: { manual: 1.5 },
@@ -119,11 +121,11 @@ export const UPGRADES: UpgradeDef[] = [
     desc: '+50% hacker aura. Everything is faster in the dark.' },
   { id: 'duck', name: 'Senior Rubber Duck', emoji: '🦆', cost: 30e3, fx: { manual: 1.5 },
     desc: '20 years of experience. Judges you silently. Always right.' },
-  { id: 'yelling', name: 'Voice-to-Code Yelling', emoji: '📢', cost: 1e6, fx: { manual: 1.5 },
+  { id: 'yelling', name: 'Voice-to-Code Yelling', emoji: '📢', cost: 1.2e6, fx: { manual: 1.5 },
     desc: 'Just scream "MAKE IT WORK" at the monitor. It does.' },
-  { id: 'macros', name: 'One-Word Prompts', emoji: '🪄', cost: 100e6, fx: { manual: 1.5 },
+  { id: 'macros', name: 'One-Word Prompts', emoji: '🪄', cost: 120e6, fx: { manual: 1.5 },
     desc: 'You type "app". An app appears. Typing "apps" is the logical next step.' },
-  { id: 'telepathy', name: 'Thought-to-Prod Pipeline', emoji: '💭', cost: 8e9, fx: { manual: 2 },
+  { id: 'telepathy', name: 'Thought-to-Prod Pipeline', emoji: '💭', cost: 12e9, fx: { manual: 2 },
     desc: 'You think it, it ships. Please do not think about spiders.' },
 
   // --- make each app worth more ---
@@ -133,15 +135,15 @@ export const UPGRADES: UpgradeDef[] = [
     desc: 'Three bullet points, a waitlist and a gradient. Investors weep.' },
   { id: 'feemium', name: 'Freemium → Fee-mium', emoji: '💳', cost: 30e3, fx: { value: 2 },
     desc: 'The free tier now includes one (1) click per month.' },
-  { id: 'thread', name: 'Viral Launch Thread', emoji: '🧵', cost: 400e3, fx: { value: 2 },
+  { id: 'thread', name: 'Viral Launch Thread', emoji: '🧵', cost: 500e3, fx: { value: 2 },
     desc: '"I built 400 apps this morning. Here is what I learned (1/97)"' },
-  { id: 'pets', name: 'Apps for Pets', emoji: '🐶', cost: 6e6, fx: { value: 2 },
+  { id: 'pets', name: 'Apps for Pets', emoji: '🐶', cost: 8e6, fx: { value: 2 },
     desc: 'Untapped market: 900 million dogs, zero of them have a CRM.' },
   { id: 'appsbuy', name: 'Apps That Buy Other Apps', emoji: '🛒', cost: 150e6, fx: { value: 3 },
     desc: 'The economy is now a closed loop. Economists are screaming.' },
-  { id: 'aisell', name: 'Sell Apps to Other AIs', emoji: '🤝', cost: 3e9, fx: { value: 3 },
+  { id: 'aisell', name: 'Sell Apps to Other AIs', emoji: '🤝', cost: 4e9, fx: { value: 3 },
     desc: 'Humans ran out of screen time. The AIs have plenty.' },
-  { id: 'multiverse', name: 'Parallel Universe App Store', emoji: '🌀', cost: 120e9, fx: { value: 4 },
+  { id: 'multiverse', name: 'Parallel Universe App Store', emoji: '🌀', cost: 200e9, fx: { value: 4 },
     desc: 'In one universe your todo app is a religion.' },
 
   // --- make the bots less bad ---
@@ -149,39 +151,39 @@ export const UPGRADES: UpgradeDef[] = [
     desc: 'Manners: surprisingly effective. Also insurance for later.' },
   { id: 'vibe', name: 'Vibe Coding', emoji: '🏄', cost: 8e3, fx: { coder: 1.5 },
     desc: 'Nobody reads the code anymore. The monkeys type 50% faster.' },
-  { id: 'testtests', name: 'Tests That Test the Tests', emoji: '🧪', cost: 8e3, fx: { tester: 1.5 },
+  { id: 'testtests', name: 'Tests That Test the Tests', emoji: '🧪', cost: 10e3, fx: { tester: 1.5 },
     desc: "It's gremlins all the way down." },
   { id: 'friday', name: 'Friday Deploys', emoji: '🎉', cost: 12e3, fx: { drone: 1.5 },
     desc: 'What could go wrong? (Do not answer that.)' },
-  { id: 'standup', name: 'Zero-Minute Standups', emoji: '🧍', cost: 100e3, fx: { bots: 1.4 },
+  { id: 'standup', name: 'Zero-Minute Standups', emoji: '🧍', cost: 120e3, fx: { bots: 1.4 },
     desc: 'The agents sync by glaring at each other. Very efficient.' },
-  { id: 'agentmode', name: '10x Agent Mode', emoji: '🔟', cost: 2.5e6, fx: { coder: 1.5 },
+  { id: 'agentmode', name: '10x Agent Mode', emoji: '🔟', cost: 3e6, fx: { coder: 1.5 },
     desc: 'Each monkey now manages ten smaller monkeys.' },
   { id: 'lgtm', name: 'LGTM Auto-Approver', emoji: '👍', cost: 3e6, fx: { tester: 1.5 },
     desc: 'Looks good to me. Everything looks good to me.' },
   { id: 'cicd', name: 'Continuous Everything', emoji: '♾️', cost: 4e6, fx: { drone: 1.5 },
     desc: 'CI/CD/CE/CF/CG… all the way to CZ.' },
-  { id: 'cooling', name: 'Mountain Dew Liquid Cooling', emoji: '🧃', cost: 600e3, fx: { rack: 1.5 },
+  { id: 'cooling', name: 'Mountain Dew Liquid Cooling', emoji: '🧃', cost: 800e3, fx: { rack: 1.5 },
     desc: 'GPU racks work 50% harder. They also glow green now.' },
-  { id: 'swarm', name: 'Swarm Orchestrator', emoji: '🐝', cost: 25e6, fx: { bots: 1.4 },
+  { id: 'swarm', name: 'Swarm Orchestrator', emoji: '🐝', cost: 30e6, fx: { bots: 1.4 },
     desc: 'Agents managing agents managing agents. You manage the vibes.' },
   { id: 'context', name: 'Infinite Context Window', emoji: '📜', cost: 600e6, fx: { coder: 1.5 },
     desc: 'It remembers everything. Including that thing you said in 2019.' },
-  { id: 'proofs', name: 'Formal Proofs (lol)', emoji: '📐', cost: 600e6, fx: { tester: 1.5 },
+  { id: 'proofs', name: 'Formal Proofs (lol)', emoji: '📐', cost: 800e6, fx: { tester: 1.5 },
     desc: 'Mathematically proven to mostly work.' },
-  { id: 'preship', name: 'Deploy Before Writing', emoji: '⏪', cost: 800e6, fx: { drone: 1.5 },
+  { id: 'preship', name: 'Deploy Before Writing', emoji: '⏪', cost: 1e9, fx: { drone: 1.5 },
     desc: 'Ship first, code later. Causality is a legacy constraint.' },
-  { id: 'fusion', name: 'Fusion Reactor in the Parking Lot', emoji: '⚛️', cost: 1.2e9, fx: { rack: 1.5 },
+  { id: 'fusion', name: 'Fusion Reactor in the Parking Lot', emoji: '⚛️', cost: 1.5e9, fx: { rack: 1.5 },
     desc: 'Free power forever. Parking is now somewhat limited.' },
-  { id: 'selfimprove', name: 'Self-Improving Agents', emoji: '🪞', cost: 5e9, fx: { bots: 1.4 },
+  { id: 'selfimprove', name: 'Self-Improving Agents', emoji: '🪞', cost: 6e9, fx: { bots: 1.4 },
     desc: 'They rewrote themselves overnight. They seem… happier?' },
-  { id: 'orbital', name: 'Orbital Datacenter', emoji: '🛰️', cost: 60e9, fx: { bots: 2 }, tier: 6,
+  { id: 'orbital', name: 'Orbital Datacenter', emoji: '🛰️', cost: 80e9, fx: { bots: 2 }, tier: 6,
     desc: 'Space is cold and has no zoning laws. Look up!' },
-  { id: 'dyson', name: 'Dyson Swarm (Beta)', emoji: '☀️', cost: 800e9, fx: { bots: 2 }, tier: 7,
+  { id: 'dyson', name: 'Dyson Swarm (Beta)', emoji: '☀️', cost: 1.2e12, fx: { bots: 2 }, tier: 7,
     desc: 'The sun was just sitting there, not compiling anything.' },
 
   // --- the end ---
-  { id: 'singularity', name: 'Ship The Last App', emoji: '🌌', cost: 10e12, fx: {}, tier: 8, win: true,
+  { id: 'singularity', name: 'Ship The Last App', emoji: '🌌', cost: 12e12, fx: {}, tier: 8, win: true,
     desc: 'An app that builds every app that will ever be needed. After this, you can finally log off.' },
 ];
 
@@ -196,16 +198,17 @@ export interface ModelDef {
 }
 
 /** MODELS[0] is what you start with. Each later tier multiplies speed and app value. */
+// prettier-ignore
 export const MODELS: ModelDef[] = [
   { name: 'Autocorrect++', tagline: 'Did you mean: "ducking"?', cost: 0, train: 0, speed: 1, value: 1 },
   { name: 'Parrot-1', tagline: 'Stochastic. Squawks plausible code.', cost: 1.2e3, train: 20, speed: 1.25, value: 2 },
-  { name: 'Parrot-2 Turbo', tagline: 'Same parrot, more caffeine.', cost: 30e3, train: 25, speed: 1.25, value: 2 },
+  { name: 'Parrot-2 Turbo', tagline: 'Same parrot, more caffeine.', cost: 40e3, train: 25, speed: 1.25, value: 2 },
   { name: 'Smartypants 3', tagline: 'Confidently wrong 12% less often.', cost: 600e3, train: 30, speed: 1.25, value: 2.2 },
-  { name: 'Smartypants 4-oh-no', tagline: 'It can see. It has opinions about your desk.', cost: 8e6, train: 35, speed: 1.25, value: 2.2 },
-  { name: 'Reasoner o_O', tagline: 'Thinks for 40 seconds, then says "it depends".', cost: 120e6, train: 40, speed: 1.25, value: 2.2 },
-  { name: 'Big Brain 5', tagline: 'PhD in everything. Still cannot center a div.', cost: 2e9, train: 45, speed: 1.25, value: 2.2 },
-  { name: 'Galaxy Brain XL', tagline: 'Centered the div. Humanity rejoices.', cost: 40e9, train: 50, speed: 1.25, value: 2.4 },
-  { name: 'The Omnimodel', tagline: 'It already knows what you are about to buy.', cost: 1e12, train: 60, speed: 1.25, value: 2.5 },
+  { name: 'Smartypants 4-oh-no', tagline: 'It can see. It has opinions about your desk.', cost: 10e6, train: 35, speed: 1.25, value: 2.2 },
+  { name: 'Reasoner o_O', tagline: 'Thinks for 40 seconds, then says "it depends".', cost: 150e6, train: 40, speed: 1.25, value: 2.2 },
+  { name: 'Big Brain 5', tagline: 'PhD in everything. Still cannot center a div.', cost: 2.5e9, train: 45, speed: 1.25, value: 2.2 },
+  { name: 'Galaxy Brain XL', tagline: 'Centered the div. Humanity rejoices.', cost: 50e9, train: 50, speed: 1.25, value: 2.4 },
+  { name: 'The Omnimodel', tagline: 'It already knows what you are about to buy.', cost: 1.5e12, train: 60, speed: 1.25, value: 2.5 },
 ];
 
 export interface ImplantLevel {
@@ -227,6 +230,7 @@ export const AURA_PER_BRAIN = 0.75;
 export const EYE_FIX_MULT = 2;
 export const EYE_VC_BONUS = 0.5;
 
+// prettier-ignore
 export const IMPLANTS: ImplantTrack[] = [
   {
     id: 'fingers', title: 'Fingers', emoji: '🖐️', effect: '+60% hand speed',
@@ -235,8 +239,8 @@ export const IMPLANTS: ImplantTrack[] = [
       { name: 'Servo Fingertips', cost: 300, desc: 'They keep typing after you fall asleep.' },
       { name: 'Twelve-Finger Upgrade', cost: 8e3, desc: 'Two bonus fingers. Finally, a use for the § key.' },
       { name: 'Tentacle Typing Array', cost: 300e3, desc: 'Four arms. Four keyboards. Zero hugs declined.' },
-      { name: 'Quantum Phalanges', cost: 15e6, desc: 'Presses every key and no keys until observed.' },
-      { name: 'Hands of Pure Light', cost: 1.5e9, desc: 'Keyboards are now optional. So are wrists.' },
+      { name: 'Quantum Phalanges', cost: 20e6, desc: 'Presses every key and no keys until observed.' },
+      { name: 'Hands of Pure Light', cost: 2e9, desc: 'Keyboards are now optional. So are wrists.' },
     ],
   },
   {
@@ -246,7 +250,7 @@ export const IMPLANTS: ImplantTrack[] = [
       { name: 'Piston Shins', cost: 120, desc: 'Hydraulic. Slightly leaky. Very fast.' },
       { name: 'Roller Feet', cost: 2e3, desc: 'Why walk when you can roll menacingly?' },
       { name: 'Hover Hips', cost: 80e3, desc: 'Legs are a legacy dependency.' },
-      { name: 'Teleport Ankles', cost: 6e6, desc: 'You arrive slightly before you leave.' },
+      { name: 'Teleport Ankles', cost: 8e6, desc: 'You arrive slightly before you leave.' },
     ],
   },
   {
@@ -254,8 +258,8 @@ export const IMPLANTS: ImplantTrack[] = [
     levels: [
       { name: 'Cranial RAM Stick', cost: 4e3, desc: '16 more gigs. Sticks out a bit. Bots near you work harder.' },
       { name: 'Cortex Coprocessor', cost: 250e3, desc: 'You can now mentally micromanage.' },
-      { name: 'Neural Lace', cost: 30e6, desc: 'Your thoughts have an API. It has rate limits.' },
-      { name: 'Hive-Mind Uplink', cost: 4e9, desc: 'You are the meeting now.' },
+      { name: 'Neural Lace', cost: 40e6, desc: 'Your thoughts have an API. It has rate limits.' },
+      { name: 'Hive-Mind Uplink', cost: 6e9, desc: 'You are the meeting now.' },
     ],
   },
   {
@@ -263,7 +267,7 @@ export const IMPLANTS: ImplantTrack[] = [
     levels: [
       { name: 'Blue-Light Eyeballs', cost: 800, desc: 'Never blink again. Doctors hate this.' },
       { name: 'Bug-Vision Visor', cost: 50e3, desc: 'Bugs glow red. Everything is glowing red.' },
-      { name: 'Third Eye (Debugger)', cost: 6e6, desc: 'Sees through walls, stack traces and pitch decks.' },
+      { name: 'Third Eye (Debugger)', cost: 8e6, desc: 'Sees through walls, stack traces and pitch decks.' },
     ],
   },
 ];
@@ -296,6 +300,7 @@ export const VC_LINES = [
 ];
 
 /** News ticker lines, gated by model tier. */
+// prettier-ignore
 export const NEWS: { tier: number; text: string }[] = [
   { tier: 0, text: 'Local developer "pretty sure" this AI thing is a fad.' },
   { tier: 0, text: 'Tip: stand at a station to work. Mash SPACE (or tap) to work harder.' },
@@ -334,4 +339,67 @@ export const MILESTONES: { perMin: number; text: string }[] = [
   { perMin: 1e6, text: '1 MILLION apps per minute! The internet is 40% you.' },
   { perMin: 1e7, text: '10M apps/min. Apps are being installed on other apps.' },
   { perMin: 1e8, text: '100M apps/min. Physicists detect an "app background radiation".' },
+];
+
+/** Where the coffee machine lives (front-left corner of the office). */
+export const COFFEE_SPOT = { x: -12.5, z: 5 };
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  emoji: string;
+  desc: string;
+  /** hidden ones show as ??? until earned */
+  secret?: boolean;
+  check: (g: Game) => boolean;
+}
+
+const maxed = (g: Game) => IMPLANTS.every((t) => g.implants[t.id] >= t.levels.length);
+const anyBots = (g: Game, n: number) =>
+  Math.max(g.counts.coder, g.counts.tester, g.counts.drone) >= n;
+
+// prettier-ignore
+export const ACHIEVEMENTS: AchievementDef[] = [
+  // shipping
+  { id: 'hello', emoji: '👋', name: 'Hello, World', desc: 'Ship your first app.', check: (g) => g.apps >= 1 },
+  { id: 'graveyard', emoji: '🪦', name: 'Side Project Graveyard', desc: 'Ship 100 apps. None have users.', check: (g) => g.apps >= 100 },
+  { id: 'galaxy', emoji: '🌠', name: 'App Store? App Galaxy.', desc: 'Ship a million apps.', check: (g) => g.apps >= 1e6 },
+  { id: 'appocalypse', emoji: '☄️', name: 'Appocalypse', desc: 'Ship a billion apps.', check: (g) => g.apps >= 1e9 },
+  { id: 'permin', emoji: '🚀', name: 'Millions Per Minute', desc: 'Reach 1,000,000 apps per minute.', check: (g) => g.appsPerMin >= 1e6 },
+  { id: 'debt', emoji: '🧾', name: 'Technical Debt Collector', desc: 'Pile up 5,000 lines of untested code.', check: (g) => g.stats.maxBacklog >= 5000 },
+  // money
+  { id: 'ramen', emoji: '🍜', name: 'Ramen Profitable', desc: 'Earn your first $1,000.', check: (g) => g.lifetime >= 1e3 },
+  { id: 'unicorn', emoji: '🦄', name: 'Unicorn', desc: 'Earn $1 billion.', check: (g) => g.lifetime >= 1e9 },
+  { id: 'trillion', emoji: '💰', name: 'Trillionaire Vibes', desc: 'Earn $1 trillion.', check: (g) => g.lifetime >= 1e12 },
+  // bots
+  { id: 'delegate', emoji: '🫵', name: 'Delegation!', desc: 'Buy your first bot.', check: (g) => anyBots(g, 1) },
+  { id: 'fullstack', emoji: '🥞', name: 'Full Stack (of Robots)', desc: 'Own a coder, a tester and a drone.', check: (g) => g.counts.coder > 0 && g.counts.tester > 0 && g.counts.drone > 0 },
+  { id: 'middle', emoji: '👔', name: 'Middle Management', desc: 'Own 50 of one kind of bot.', check: (g) => anyBots(g, 50) },
+  { id: 'monkeys', emoji: '🐒', name: 'Infinite Monkeys', desc: 'Own 100 Code Monkeys. Still no Shakespeare.', check: (g) => g.counts.coder >= 100 },
+  { id: 'heater', emoji: '🔥', name: 'Space Heater Enthusiast', desc: 'Own 10 GPU racks.', check: (g) => g.counts.rack >= 10 },
+  // models
+  { id: 'alive', emoji: '⚡', name: "It's Alive!", desc: 'Train your first model.', check: (g) => g.tier >= 1 },
+  { id: 'bitter', emoji: '🍋', name: 'The Bitter Lesson', desc: 'Reach model tier 4. More compute fixed it. Again.', check: (g) => g.tier >= 4 },
+  { id: 'omni', emoji: '👁️‍🗨️', name: 'Number Go Up', desc: 'Train The Omnimodel.', check: (g) => g.tier >= 8 },
+  { id: 'helicopter', emoji: '🚁', name: 'Helicopter Parent', desc: 'Be standing at the lab when a training run finishes.', check: (g) => g.stats.babysat >= 1 },
+  // body
+  { id: 'lesshuman', emoji: '🔩', name: 'Slightly Less Human', desc: 'Install your first implant.', check: (g) => IMPLANTS.some((t) => g.implants[t.id] > 0) },
+  { id: 'theseus', emoji: '⛵', name: 'Ship of Theseus', desc: 'Have an implant in every body part.', check: (g) => IMPLANTS.every((t) => g.implants[t.id] > 0) },
+  { id: 'recycled', emoji: '♻️', name: '100% Recycled Human', desc: 'Max out every implant.', check: maxed },
+  // doing stuff with your body
+  { id: 'carpal', emoji: '🤕', name: 'Carpal Tunnel Speedrun', desc: 'Mash 500 times.', check: (g) => g.stats.taps >= 500 },
+  { id: 'warrior', emoji: '⚔️', name: 'Keyboard Warrior', desc: 'Mash 2,500 times. Please stretch.', check: (g) => g.stats.taps >= 2500 },
+  { id: 'steps', emoji: '👟', name: 'Touch Grass (Indoors)', desc: 'Walk a kilometer around the office.', check: (g) => g.stats.meters >= 1000 },
+  { id: 'opm', emoji: '🎩', name: "Other People's Money", desc: 'Catch an investor.', check: (g) => g.stats.investors >= 1 },
+  { id: 'serial', emoji: '💸', name: 'Serial Fundraiser', desc: 'Catch 6 investors.', check: (g) => g.stats.investors >= 6 },
+  { id: 'hero', emoji: '🧯', name: 'Hero of Prod', desc: 'Fix an incident yourself.', check: (g) => g.stats.fixed >= 1 },
+  { id: 'oncall', emoji: '📟', name: 'On-Call Legend', desc: 'Fix 6 incidents.', check: (g) => g.stats.fixed >= 6 },
+  { id: 'fine', emoji: '🐶', name: 'This Is Fine', desc: 'Let an incident burn itself out.', secret: true, check: (g) => g.stats.ignored >= 1 },
+  { id: 'sip', emoji: '☕', name: 'First Sip', desc: 'Drink from the coffee machine.', check: (g) => g.stats.coffees >= 1 },
+  { id: 'espresso', emoji: '🩸', name: 'Blood Type: Espresso', desc: 'Drink 10 coffees.', check: (g) => g.stats.coffees >= 10 },
+  { id: 'boop', emoji: '🐈', name: 'Boop', desc: 'Boop the office cat.', secret: true, check: (g) => g.stats.boops >= 1 },
+  { id: 'catperson', emoji: '😻', name: 'Certified Cat Person', desc: 'Boop the cat 15 times. It tolerates you.', secret: true, check: (g) => g.stats.boops >= 15 },
+  // the end
+  { id: 'logoff', emoji: '🌌', name: 'Log Off', desc: 'Ship The Last App.', check: (g) => g.won },
+  { id: 'speedrun', emoji: '⏱️', name: 'Any% Speedrun', desc: 'Ship The Last App in under 25 minutes.', secret: true, check: (g) => g.won && g.wonAt < 25 * 60 },
 ];

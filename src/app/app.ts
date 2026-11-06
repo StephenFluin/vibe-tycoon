@@ -1,16 +1,636 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnDestroy,
+  afterNextRender,
+  signal,
+  viewChild,
+} from '@angular/core';
+import {
+  ACHIEVEMENTS,
+  IMPLANTS,
+  MODELS,
+  NEWS,
+  PRODUCERS,
+  ProducerId,
+  STATIONS,
+  Stage,
+  StationId,
+  Track,
+  UPGRADES,
+  UpgradeDef,
+} from './game/content';
+import { fmt, fmtTime } from './game/format';
+import { Game, GameEvent, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
+import { Sfx } from './game/sfx';
+import { World } from './game/world';
+
+interface Toast {
+  id: number;
+  text: string;
+  tone: string;
+}
+
+type Qty = 1 | 10 | 'max';
+
+const STAGE_UI: { id: Stage; emoji: string; name: string; key: string; out: string }[] = [
+  { id: 'code', emoji: '⌨️', name: 'Code', key: '1', out: 'lines waiting' },
+  { id: 'test', emoji: '🧪', name: 'Test', key: '2', out: 'builds waiting' },
+  { id: 'ship', emoji: '🚀', name: 'Ship', key: '4', out: '' },
+];
+
+const WORKING: Record<StationId, string> = {
+  code: '⌨️ Coding!',
+  test: '🧪 Testing!',
+  ship: '🚀 Shipping!',
+  lab: '🧠 Babysitting the training run!',
+};
+
+const MAX_AWAY_SECONDS = 3600;
 
 @Component({
-  imports: [RouterOutlet],
   selector: 'app-root',
-  styles: [],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h1>Hello, {{ title() }}</h1>
+    <div class="app" [attr.data-frame]="frame()">
+      <main class="stage">
+        <canvas #canvas></canvas>
+        <div class="overlay" #overlay></div>
 
-    <router-outlet />
+        <header class="topbar">
+          <div class="stat cash">
+            <span class="k">💵 Cash</span>
+            <span class="v">\${{ fmt(game.cash) }}</span>
+            <span class="s">+\${{ fmt(game.income) }}/s</span>
+          </div>
+          <div class="stat apm">
+            <span class="k">📱 Apps / min</span>
+            <span class="v">{{ fmt(game.appsPerMin) }}</span>
+            <span class="s">{{ fmt(game.apps) }} shipped</span>
+          </div>
+          <div class="stat model">
+            <span class="k">🧠 Model</span>
+            <span class="v small">{{ game.model.name }}</span>
+            <span class="s">\${{ fmt(game.appValue) }} per app</span>
+          </div>
+          <div class="tools">
+            <span class="clock">⏱️ {{ fmtTime(game.time) }}</span>
+            <button class="tool" (click)="showTrophies.set(true)" title="Trophies">
+              🏆 {{ game.achieved.size }}/{{ achievements.length }}
+            </button>
+            <button class="tool" (click)="toggleMute()" title="Sound">
+              {{ muted() ? '🔇' : '🔊' }}
+            </button>
+            <button class="tool" (click)="reset()" title="Start over">
+              {{ confirmReset() ? 'Really? ↺' : '↺' }}
+            </button>
+          </div>
+        </header>
+
+        <nav class="pipeline">
+          @for (s of stages; track s.id) {
+            <button
+              class="chip"
+              [class.bottleneck]="game.bottleneck === s.id"
+              [class.here]="game.station === s.id"
+              [class.fire]="game.incident?.stage === s.id"
+              (click)="goTo(s.id)"
+            >
+              <span class="ico">{{ game.incident?.stage === s.id ? '🔥' : s.emoji }}</span>
+              <span class="txt">
+                <b
+                  >{{ s.name }} <kbd>{{ s.key }}</kbd></b
+                >
+                <span>{{ fmt(game.rates[s.id]) }}/s</span>
+              </span>
+              @if (game.bottleneck === s.id) {
+                <i class="tag">slowest</i>
+              }
+            </button>
+            @if (!$last) {
+              <span class="pipe">
+                <span class="arrow">➜</span>
+                <span class="buf">{{ fmt(s.id === 'code' ? game.code : game.builds) }}</span>
+              </span>
+            }
+          }
+        </nav>
+
+        <div class="banners">
+          @if (game.incident; as inc) {
+            <button class="banner bad" (click)="goTo(inc.stage)">
+              <b>🚨 {{ inc.text }}</b>
+              <span
+                >Run to {{ inc.stage.toUpperCase() }} and mash to fix it! ({{
+                  ceil(inc.ttl)
+                }}s)</span
+              >
+              <span class="bar"><i [style.width.%]="inc.fix * 100"></i></span>
+            </button>
+          }
+          @if (game.vc; as vc) {
+            <div class="banner good">
+              <b>💰 An investor is wandering the office!</b>
+              <span>Bump into them before they leave ({{ ceil(vc.ttl) }}s)</span>
+            </div>
+          }
+          @if (game.training !== null && game.nextModel; as next) {
+            <button class="banner brain" (click)="goTo('lab')">
+              <b>🧠 Training {{ next.name }}… {{ floor(game.trainingProgress * 100) }}%</b>
+              <span>{{
+                game.station === 'lab'
+                  ? 'You are babysitting it: 3× faster!'
+                  : 'Stand at TRAIN to make it 3× faster'
+              }}</span>
+              <span class="bar"><i [style.width.%]="game.trainingProgress * 100"></i></span>
+            </button>
+          }
+          @if (game.caffeine > 0) {
+            <div class="banner coffee">
+              <b>☕ CAFFEINE RUSH {{ ceil(game.caffeine) }}s</b>
+              <span>Hands ×2, legs ×1.4, heartbeat ×9</span>
+            </div>
+          }
+        </div>
+
+        <div class="toasts">
+          @for (t of toasts(); track t.id) {
+            <div class="toast" [class]="'toast ' + t.tone">{{ t.text }}</div>
+          }
+        </div>
+
+        <div class="action">
+          <div class="hint">{{ hint() }}</div>
+          @if (game.station) {
+            <button class="mash" (pointerdown)="mash($event)">MASH! <kbd>space</kbd></button>
+          }
+        </div>
+
+        <div class="ticker">
+          <span class="badge">NEWS</span>
+          @for (n of news(); track n.id) {
+            <span class="line">{{ n.text }}</span>
+          }
+        </div>
+      </main>
+
+      <aside class="shop">
+        <h1 class="logo">Vibe Tycoon <small>an idle game about the AI era</small></h1>
+
+        <section>
+          <h2>🧠 Model</h2>
+          <div class="card current">
+            <b>{{ game.model.name }}</b>
+            <small>{{ game.model.tagline }}</small>
+          </div>
+          @if (game.nextModel; as next) {
+            <button
+              class="item big"
+              [class.afford]="game.training === null && game.cash >= next.cost"
+              [disabled]="game.training !== null || game.cash < next.cost"
+              (click)="buy(game.buyModel())"
+            >
+              <span class="emoji">🎓</span>
+              <span class="body">
+                <b>Train {{ next.name }}</b>
+                <small>{{ next.tagline }}</small>
+                <small class="fx"
+                  >×{{ next.speed }} speed for everyone · ×{{ next.value }} app value</small
+                >
+                @if (game.training !== null) {
+                  <span class="bar"><i [style.width.%]="game.trainingProgress * 100"></i></span>
+                }
+              </span>
+              <span class="cost">{{
+                game.training !== null ? 'training…' : '$' + fmt(next.cost)
+              }}</span>
+            </button>
+          } @else {
+            <div class="card">
+              <small>This is as smart as it gets. It is a little scary.</small>
+            </div>
+          }
+        </section>
+
+        <section>
+          <h2>
+            🤖 Bots
+            <span class="qty">
+              @for (q of qtys; track q) {
+                <button [class.on]="qty() === q" (click)="qty.set(q)">
+                  {{ q === 'max' ? 'MAX' : '×' + q }}
+                </button>
+              }
+            </span>
+          </h2>
+          @for (p of producers; track p.id) {
+            @if (game.producerUnlocked(p.id)) {
+              <button
+                class="item"
+                [class.afford]="game.cash >= game.producerCost(p.id, amount(p.id))"
+                [disabled]="game.cash < game.producerCost(p.id, amount(p.id))"
+                (click)="buy(game.buyProducer(p.id, amount(p.id)))"
+              >
+                <span class="emoji">{{ p.emoji }}</span>
+                <span class="body">
+                  <b
+                    >{{ p.name }} <i class="count">×{{ game.counts[p.id] }}</i></b
+                  >
+                  <small>{{ p.desc }}</small>
+                  @if (p.stage) {
+                    <small class="fx">each {{ p.stage }}s {{ fmt(game.perBot(p.id)) }}/s</small>
+                  } @else {
+                    <small class="fx">bots currently ×{{ game.rackMult.toFixed(2) }} speed</small>
+                  }
+                </span>
+                <span class="cost">
+                  @if (amount(p.id) > 1) {
+                    <i>×{{ amount(p.id) }}</i>
+                  }
+                  \${{ fmt(game.producerCost(p.id, amount(p.id))) }}
+                </span>
+              </button>
+            } @else if (firstLocked() === p.id) {
+              <div class="item locked">
+                <span class="emoji">🔒</span>
+                <span class="body"
+                  ><b>???</b><small>Earn \${{ fmt(p.unlockAt) }} total to unlock.</small></span
+                >
+              </div>
+            }
+          }
+        </section>
+
+        <section>
+          <h2>
+            🛠️ Upgrades <small>{{ game.owned.size }}/{{ upgradeCount }}</small>
+          </h2>
+          @for (u of upgrades(); track u.id) {
+            <button
+              class="item"
+              [class.afford]="game.cash >= u.cost"
+              [class.win]="u.win"
+              [disabled]="game.cash < u.cost"
+              (click)="buy(game.buyUpgrade(u.id))"
+            >
+              <span class="emoji">{{ u.emoji }}</span>
+              <span class="body">
+                <b>{{ u.name }}</b>
+                <small>{{ u.desc }}</small>
+                <small class="fx">{{ fx(u) }}</small>
+              </span>
+              <span class="cost">\${{ fmt(u.cost) }}</span>
+            </button>
+          } @empty {
+            <div class="card"><small>Nothing new yet. Go make money.</small></div>
+          }
+        </section>
+
+        <section>
+          <h2>🦾 Body <small>cybernetic implants</small></h2>
+          @for (t of implants; track t.id) {
+            @if (game.nextImplant(t.id); as lvl) {
+              <button
+                class="item"
+                [class.afford]="game.cash >= lvl.cost"
+                [disabled]="game.cash < lvl.cost"
+                (click)="buy(game.buyImplant(t.id))"
+              >
+                <span class="emoji">{{ t.emoji }}</span>
+                <span class="body">
+                  <b>{{ lvl.name }}</b>
+                  <small>{{ lvl.desc }}</small>
+                  <small class="fx">{{ t.title }}: {{ t.effect }}</small>
+                  <span class="pips">
+                    @for (l of t.levels; track $index) {
+                      <i [class.on]="$index < game.implants[t.id]"></i>
+                    }
+                  </span>
+                </span>
+                <span class="cost">\${{ fmt(lvl.cost) }}</span>
+              </button>
+            } @else {
+              <div class="item locked">
+                <span class="emoji">{{ t.emoji }}</span>
+                <span class="body"
+                  ><b>{{ t.title }}: fully upgraded</b
+                  ><small>No original parts remain.</small></span
+                >
+              </div>
+            }
+          }
+        </section>
+        <footer>
+          Auto-saves. WASD / arrows / click to move · 1-4 jump to a station · space to mash.
+        </footer>
+      </aside>
+
+      @if (showIntro()) {
+        <div class="modal">
+          <div class="sheet">
+            <h1>Vibe Tycoon</h1>
+            <p>
+              It is the dawn of the AI era. You have a garage, a keyboard, and posture that a
+              chiropractor would describe as "a cry for help".
+            </p>
+            <ol>
+              <li><b>CODE</b> — walk to the desk and write some code.</li>
+              <li><b>TEST</b> — carry it to the bench and test it.</li>
+              <li><b>SHIP</b> — smack the big red button. Get paid.</li>
+            </ol>
+            <p>
+              Then buy bots to do it for you, train smarter models, bolt cybernetics onto your body,
+              and scale up until you are shipping <b>millions of apps per minute</b>.
+            </p>
+            <p class="keys">
+              <kbd>WASD</kbd> / <kbd>arrows</kbd> / click to walk · <kbd>space</kbd> or tap to work
+              harder · <kbd>1</kbd>-<kbd>4</kbd> jump to a station
+            </p>
+            <button class="go" (click)="showIntro.set(false)">Let's vibe ➜</button>
+          </div>
+        </div>
+      }
+
+      @if (showTrophies()) {
+        <div class="modal" (click)="showTrophies.set(false)">
+          <div class="sheet wide" (click)="$event.stopPropagation()">
+            <h1>🏆 Trophies {{ game.achieved.size }}/{{ achievements.length }}</h1>
+            <p>
+              Each trophy makes every app worth +{{ trophyBonus }}% more. Currently +{{
+                game.achieved.size * trophyBonus
+              }}%.
+            </p>
+            <div class="trophies">
+              @for (a of achievements; track a.id) {
+                <div class="trophy" [class.got]="game.achieved.has(a.id)">
+                  <span class="emoji">{{
+                    game.achieved.has(a.id) ? a.emoji : a.secret ? '❓' : '🔒'
+                  }}</span>
+                  <b>{{ a.secret && !game.achieved.has(a.id) ? '???' : a.name }}</b>
+                  <small>{{
+                    a.secret && !game.achieved.has(a.id) ? 'A secret. Poke around.' : a.desc
+                  }}</small>
+                </div>
+              }
+            </div>
+            <button class="go" (click)="showTrophies.set(false)">Back to work</button>
+          </div>
+        </div>
+      }
+
+      @if (showWin()) {
+        <div class="modal">
+          <div class="sheet">
+            <h1>🌌 You shipped The Last App</h1>
+            <p>
+              Every app that will ever be needed now exists. The bots high-five. The Omnimodel says
+              "nice". You close the laptop.
+            </p>
+            <div class="stats">
+              <div>
+                <b>{{ fmtTime(game.wonAt) }}</b
+                ><small>time</small>
+              </div>
+              <div>
+                <b>{{ fmt(game.apps) }}</b
+                ><small>apps shipped</small>
+              </div>
+              <div>
+                <b>{{ game.achieved.size }}/{{ achievements.length }}</b
+                ><small>trophies</small>
+              </div>
+            </div>
+            <p>Humanity's to-do list: ✅ done. You may now touch grass.</p>
+            <button class="go" (click)="showWin.set(false)">Keep vibing</button>
+            <button class="go ghost" (click)="hardReset()">New game ↺</button>
+          </div>
+        </div>
+      }
+    </div>
   `,
+  imports: [],
 })
-export class App {
-  protected readonly title = signal('vibe-tycoon');
+export class App implements OnDestroy {
+  protected readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  protected readonly overlay = viewChild.required<ElementRef<HTMLElement>>('overlay');
+
+  protected readonly game = new Game();
+  private readonly sfx = new Sfx();
+  private world?: World;
+
+  /** bumped a few times a second by the world; everything in the template re-reads the game then */
+  protected readonly frame = signal(0);
+  protected readonly toasts = signal<Toast[]>([]);
+  /** always one item; the id changes so the line re-animates */
+  protected readonly news = signal([{ id: 0, text: NEWS[0].text }]);
+  protected readonly showIntro = signal(true);
+  protected readonly showWin = signal(false);
+  protected readonly showTrophies = signal(false);
+  protected readonly confirmReset = signal(false);
+  protected readonly muted = signal(this.sfx.muted);
+  protected readonly qty = signal<Qty>(1);
+
+  protected readonly stages = STAGE_UI;
+  protected readonly producers = PRODUCERS;
+  protected readonly implants = IMPLANTS;
+  protected readonly achievements = ACHIEVEMENTS;
+  protected readonly qtys: Qty[] = [1, 10, 'max'];
+  protected readonly upgradeCount = UPGRADES.length;
+  protected readonly trophyBonus = TROPHY_VALUE_BONUS * 100;
+  protected readonly fmt = fmt;
+  protected readonly fmtTime = fmtTime;
+  protected readonly ceil = Math.ceil;
+  protected readonly floor = Math.floor;
+
+  private toastId = 0;
+  private timers: ReturnType<typeof setInterval>[] = [];
+  private readonly save = () => {
+    try {
+      localStorage.setItem(SAVE_KEY, this.game.serialize());
+    } catch {}
+  };
+
+  constructor() {
+    afterNextRender(() => this.boot());
+  }
+
+  private boot() {
+    let away = 0;
+    try {
+      const saved = localStorage.getItem(SAVE_KEY);
+      if (saved) {
+        const savedAt = this.game.load(saved);
+        if (savedAt) {
+          away = Math.min(MAX_AWAY_SECONDS, (Date.now() - savedAt) / 1000);
+          this.showIntro.set(false);
+        }
+      }
+    } catch {}
+
+    this.world = new World(
+      this.canvas().nativeElement,
+      this.overlay().nativeElement,
+      this.game,
+      this.sfx,
+      {
+        onEvent: (e) => this.onEvent(e),
+        onRefresh: () => this.frame.update((n) => n + 1),
+      },
+    );
+    if (away > 5) this.world.fastForward(away);
+    this.world.start();
+
+    this.timers.push(setInterval(this.save, 10_000));
+    this.timers.push(setInterval(() => this.nextNews(), 9_000));
+    window.addEventListener('pagehide', this.save);
+    document.addEventListener('visibilitychange', this.save);
+  }
+
+  ngOnDestroy() {
+    this.timers.forEach(clearInterval);
+    window.removeEventListener('pagehide', this.save);
+    document.removeEventListener('visibilitychange', this.save);
+    this.world?.dispose();
+  }
+
+  private onEvent(e: GameEvent) {
+    switch (e.kind) {
+      case 'toast':
+        this.toast(e.text, e.tone ?? 'plain');
+        break;
+      case 'vc':
+        this.toast(`💰 ${e.text} +$${fmt(e.amount)}`, 'good');
+        break;
+      case 'tier':
+        this.toast(`🧠 ${MODELS[e.tier].name} is online! ${MODELS[e.tier].tagline}`, 'big');
+        this.nextNews();
+        break;
+      case 'achievement': {
+        const a = ACHIEVEMENTS.find((x) => x.id === e.id);
+        if (a) this.toast(`🏆 ${a.name} — ${a.desc}`, 'trophy');
+        break;
+      }
+      case 'win':
+        this.showWin.set(true);
+        this.save();
+        break;
+    }
+  }
+
+  private toast(text: string, tone: string) {
+    const id = ++this.toastId;
+    this.toasts.update((list) => [...list.slice(-3), { id, text, tone }]);
+    setTimeout(() => this.toasts.update((list) => list.filter((t) => t.id !== id)), 6000);
+  }
+
+  private nextNews() {
+    const [current] = this.news();
+    const tier = this.game.tier;
+    const pool = NEWS.filter(
+      (n) => n.tier <= tier && n.tier >= tier - 2 && n.text !== current.text,
+    );
+    this.news.set([
+      { id: current.id + 1, text: pool[Math.floor(Math.random() * pool.length)].text },
+    ]);
+  }
+
+  // ---------------------------------------------------------------- template helpers
+
+  protected goTo(id: StationId) {
+    this.world?.goTo(id);
+  }
+
+  protected mash(e: Event) {
+    e.preventDefault();
+    this.world?.tap();
+  }
+
+  protected buy(ok: boolean) {
+    if (!ok) this.sfx.nope();
+    // keep focus off the shop so mashing space never re-buys the last thing clicked
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /** How many bots one click buys with the current ×1 / ×10 / MAX setting. */
+  protected amount(id: ProducerId): number {
+    const q = this.qty();
+    return q === 'max' ? Math.max(1, this.game.maxAffordable(id)) : q;
+  }
+
+  protected firstLocked(): ProducerId | undefined {
+    return PRODUCERS.find((p) => !this.game.producerUnlocked(p.id))?.id;
+  }
+
+  protected upgrades(): UpgradeDef[] {
+    return UPGRADES.filter((u) => this.game.upgradeVisible(u)).sort((a, b) => a.cost - b.cost);
+  }
+
+  protected fx(u: UpgradeDef): string {
+    if (u.win) return 'Finishes the game. No pressure.';
+    const names: Record<string, string> = {
+      manual: 'your hands',
+      coder: 'Code Monkeys',
+      tester: 'QA Gremlins',
+      drone: 'Deploy Drones',
+      bots: 'all bots',
+      rack: 'GPU rack bonus',
+      value: 'app value',
+    };
+    return Object.entries(u.fx)
+      .map(([k, v]) => `×${v} ${names[k]}`)
+      .join(' · ');
+  }
+
+  protected hint(): string {
+    const g = this.game;
+    if (g.incident && g.station === g.incident.stage) return '🧯 Fixing it… MASH!';
+    if (g.station === 'lab' && g.training === null) {
+      return g.nextModel
+        ? '🧠 Nothing is training. Buy the next model in the shop first.'
+        : '🧠 It knows you are standing here.';
+    }
+    // hand-holding for the very first loop
+    if (g.lifetime < 40 && g.counts.coder + g.counts.tester + g.counts.drone === 0) {
+      if (g.builds >= 1 && g.station !== 'ship')
+        return '👉 Step 3: you have tested builds. Walk to SHIP to sell them!';
+      if (g.station === 'ship' && g.builds < 0.5)
+        return g.code >= 1
+          ? '👉 Nothing left to ship. Go TEST your code.'
+          : '👉 Nothing left to ship. Back to CODE!';
+      if (g.code >= 6 && g.station !== 'test' && g.station !== 'ship')
+        return '👉 Step 2: nice pile of code. Walk to TEST to test it.';
+      if (g.station === 'test' && g.code < 0.5)
+        return g.builds >= 1
+          ? '👉 All tested. Walk to SHIP!'
+          : '👉 Nothing to test. Go CODE first.';
+      if (!g.station) return '👉 Step 1: walk to CODE (WASD, arrows, or click it).';
+    }
+    if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
+    return '🚶 Walk to a station to work there — or stand by your slowest bots to boost them.';
+  }
+
+  protected toggleMute() {
+    this.sfx.toggle();
+    this.muted.set(this.sfx.muted);
+  }
+
+  protected reset() {
+    if (!this.confirmReset()) {
+      this.confirmReset.set(true);
+      setTimeout(() => this.confirmReset.set(false), 3000);
+      return;
+    }
+    this.hardReset();
+  }
+
+  protected hardReset() {
+    this.timers.forEach(clearInterval);
+    window.removeEventListener('pagehide', this.save);
+    document.removeEventListener('visibilitychange', this.save);
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {}
+    location.reload();
+  }
 }

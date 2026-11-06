@@ -1,59 +1,43 @@
-# VibeTycoon
+# Vibe Tycoon
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.6.
+A 3D idle / incremental game about living through the AI era, built with Angular and three.js.
 
-## Development server
+You start in a garage walking between stations to **code**, **test** and **ship** apps by hand.
+Then you hire bots, train smarter models, bolt cybernetic implants onto your own body, and scale
+until you are shipping millions of apps per minute. A fresh playthrough takes about 30 minutes.
 
-To start a local development server, run:
-
-```bash
-ng serve
-```
-
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+## Playing
 
 ```bash
-ng generate component component-name
+npm start
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Open http://localhost:4200.
+
+- **WASD / arrows / click** to walk, **1-4** to jump to a station
+- **Space** (or the MASH button) to work harder at whatever station you are standing at
+- Stand next to your slowest bots to boost them once you have a brain implant
+- Run to incidents to fix them, bump into wandering investors, drink the coffee, boop the cat
+
+Progress saves to `localStorage` automatically.
+
+## Code map
+
+| Path                                 | What it is                                                              |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| `src/app/game/content.ts`            | All tunable data: bots, upgrades, models, implants, achievements, jokes |
+| `src/app/game/game.ts`               | The economy, with no rendering in it                                    |
+| `src/app/game/world.ts`              | The three.js scene, input and frame loop                                |
+| `src/app/game/player.ts`, `props.ts` | The player rig (and its implants), stations, bots, scenery              |
+| `src/app/app.ts`                     | The HUD and shop                                                        |
+| `tools/balance.ts`                   | Headless playthroughs for tuning the pacing                             |
+
+## Balancing
 
 ```bash
-ng generate --help
+npm run balance
 ```
 
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+Plays the game headless with three kinds of simulated player (active, casual, idle) and prints how
+long each takes to finish. The active bot plays more efficiently than a person, so aim for it to land
+around 26-27 minutes for a ~30 minute human playthrough.

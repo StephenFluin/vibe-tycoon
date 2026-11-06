@@ -1,4 +1,5 @@
 import {
+  ACHIEVEMENTS,
   AURA_PER_BRAIN,
   EYE_FIX_MULT,
   EYE_VC_BONUS,
@@ -28,6 +29,8 @@ export type GameEvent =
   | { kind: 'vc'; amount: number; text: string }
   | { kind: 'tier'; tier: number }
   | { kind: 'buy' }
+  | { kind: 'achievement'; id: string }
+  | { kind: 'coffee' }
   | { kind: 'win' };
 
 const PRODUCER_BY_ID = Object.fromEntries(PRODUCERS.map((p) => [p.id, p])) as Record<
@@ -44,6 +47,25 @@ const VC_INCOME_SECONDS = 30;
 const TAP_WORK = 0.2;
 /** code-units per second from bare, unmodified human hands */
 const BASE_HANDS = 2;
+const COFFEE_SECONDS = 30;
+const COFFEE_RECHARGE = 50;
+const COFFEE_HANDS = 2;
+const COFFEE_WALK = 1.4;
+/** every trophy makes each app worth this much more */
+export const TROPHY_VALUE_BONUS = 0.01;
+
+/** Things the player has done; only achievements care about these. */
+export interface Stats {
+  taps: number;
+  investors: number;
+  fixed: number;
+  ignored: number;
+  coffees: number;
+  boops: number;
+  meters: number;
+  babysat: number;
+  maxBacklog: number;
+}
 const TAP_BANK_MAX = 1;
 /** Being at the lab trains this many times faster than leaving it alone. */
 const LAB_PRESENCE_BOOST = 3;
@@ -80,10 +102,30 @@ export class Game {
   station: StationId | null = null;
   private tapBank = 0;
 
+  stats: Stats = {
+    taps: 0,
+    investors: 0,
+    fixed: 0,
+    ignored: 0,
+    coffees: 0,
+    boops: 0,
+    meters: 0,
+    babysat: 0,
+    maxBacklog: 0,
+  };
+  achieved = new Set<string>();
+  /** seconds of caffeine rush left */
+  caffeine = 0;
+  /** seconds until the coffee machine has brewed another cup */
+  coffeeWait = 0;
+  private nextAchievementCheck = 0;
+
   /** capacity of each stage in units/sec, including the player's hands */
   rates: Record<Stage, number> = { code: 0, test: 0, ship: 0 };
-  /** smoothed actual throughput of each stage */
+  /** smoothed actual throughput of each stage (fast: drives the animations) */
   flow: Record<Stage, number> = { code: 0, test: 0, ship: 0 };
+  /** apps shipped per second, averaged over a few seconds so manual bursts do not spike it */
+  shipAvg = 0;
   events: GameEvent[] = [];
 
   private mult = { manual: 1, coder: 1, tester: 1, drone: 1, bots: 1, rack: 1, value: 1 };
@@ -112,10 +154,10 @@ export class Game {
   }
 
   get appValue() {
-    return this.mult.value * this.modelValue;
+    return this.mult.value * this.modelValue * (1 + TROPHY_VALUE_BONUS * this.achieved.size);
   }
   get walkMult() {
-    return Math.pow(LEG_MULT, this.implants.legs);
+    return Math.pow(LEG_MULT, this.implants.legs) * (this.caffeine > 0 ? COFFEE_WALK : 1);
   }
   get aura() {
     return 1 + AURA_PER_BRAIN * this.implants.brain;
@@ -126,14 +168,18 @@ export class Game {
   /** The player's hand speed in code-units per second (before the per-stage factor). */
   get manualRate() {
     return (
-      BASE_HANDS * this.mult.manual * Math.pow(FINGER_MULT, this.implants.fingers) * this.modelSpeed
+      BASE_HANDS *
+      this.mult.manual *
+      Math.pow(FINGER_MULT, this.implants.fingers) *
+      this.modelSpeed *
+      (this.caffeine > 0 ? COFFEE_HANDS : 1)
     );
   }
   get appsPerMin() {
-    return this.flow.ship * 60;
+    return this.shipAvg * 60;
   }
   get income() {
-    return this.flow.ship * this.appValue;
+    return this.shipAvg * this.appValue;
   }
   get model() {
     return MODELS[this.tier];
@@ -176,11 +222,14 @@ export class Game {
   tap(): boolean {
     if (!this.station) return false;
     this.tapBank = Math.min(TAP_BANK_MAX, this.tapBank + TAP_WORK);
+    this.stats.taps++;
     return true;
   }
 
   tick(dt: number) {
     this.time += dt;
+    this.caffeine = Math.max(0, this.caffeine - dt);
+    this.coffeeWait = Math.max(0, this.coffeeWait - dt);
     // seconds of hands-on work this tick, including banked taps
     const work = this.station ? dt + this.tapBank : 0;
     this.tapBank = 0;
@@ -214,11 +263,18 @@ export class Game {
     this.flow.code += (coded / dt - this.flow.code) * k;
     this.flow.test += (tested / dt - this.flow.test) * k;
     this.flow.ship += (shipped / dt - this.flow.ship) * k;
+    this.shipAvg += (shipped / dt - this.shipAvg) * (1 - Math.exp(-dt / 5));
 
     const next = MILESTONES[this.milestones];
     if (next && this.appsPerMin >= next.perMin) {
       this.milestones++;
       this.events.push({ kind: 'toast', text: '📈 ' + next.text, tone: 'big' });
+    }
+
+    this.stats.maxBacklog = Math.max(this.stats.maxBacklog, this.code);
+    if (this.time >= this.nextAchievementCheck) {
+      this.nextAchievementCheck = this.time + 0.5;
+      this.checkAchievements();
     }
   }
 
@@ -236,9 +292,11 @@ export class Game {
         this.cash += reward;
         this.lifetime += reward;
         this.incident = null;
+        this.stats.fixed++;
         this.events.push({ kind: 'fixed', stage: inc.stage, reward });
       } else if (inc.ttl <= 0) {
         this.incident = null;
+        this.stats.ignored++;
         this.events.push({ kind: 'toast', text: '🤷 The incident fixed itself. Probably fine.' });
       }
     } else if (this.time >= this.nextIncident) {
@@ -269,6 +327,7 @@ export class Game {
   /** The world calls this when the player bumps into the wandering investor. */
   collectVc() {
     if (!this.vc) return;
+    this.stats.investors++;
     const amount =
       Math.max(20, this.income * VC_INCOME_SECONDS) * (1 + EYE_VC_BONUS * this.implants.eyes);
     this.cash += amount;
@@ -286,8 +345,41 @@ export class Game {
     if (this.training >= next.train) {
       this.training = null;
       this.tier++;
+      if (present) this.stats.babysat++;
       this.recalc();
       this.events.push({ kind: 'tier', tier: this.tier });
+    }
+  }
+
+  // ---------------------------------------------------------------- silly side things
+
+  get coffeeReady() {
+    return this.coffeeWait <= 0 && this.caffeine <= 0;
+  }
+
+  /** The world calls this when the player walks up to a freshly brewed cup. */
+  drinkCoffee(): boolean {
+    if (!this.coffeeReady) return false;
+    this.caffeine = COFFEE_SECONDS;
+    this.coffeeWait = COFFEE_SECONDS + COFFEE_RECHARGE;
+    this.stats.coffees++;
+    this.events.push({ kind: 'coffee' });
+    return true;
+  }
+
+  boopCat() {
+    this.stats.boops++;
+  }
+
+  walked(meters: number) {
+    this.stats.meters += meters;
+  }
+
+  private checkAchievements() {
+    for (const a of ACHIEVEMENTS) {
+      if (this.achieved.has(a.id) || !a.check(this)) continue;
+      this.achieved.add(a.id);
+      this.events.push({ kind: 'achievement', id: a.id });
     }
   }
 
@@ -381,6 +473,8 @@ export class Game {
       owned: [...this.owned],
       implants: this.implants,
       milestones: this.milestones,
+      stats: this.stats,
+      achieved: [...this.achieved],
       won: this.won,
       wonAt: this.wonAt,
       savedAt: Date.now(),
@@ -404,6 +498,8 @@ export class Game {
       this.owned = new Set(d.owned);
       Object.assign(this.implants, d.implants);
       this.milestones = d.milestones ?? 0;
+      Object.assign(this.stats, d.stats);
+      this.achieved = new Set(d.achieved ?? []);
       this.won = !!d.won;
       this.wonAt = d.wonAt ?? 0;
       this.nextIncident = this.time + 60;

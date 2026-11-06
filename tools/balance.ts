@@ -22,7 +22,10 @@ function seeded(seed: number) {
   };
 }
 
-const pos = Object.fromEntries(STATIONS.map((s) => [s.id, s])) as Record<StationId, { x: number; z: number }>;
+const pos = Object.fromEntries(STATIONS.map((s) => [s.id, s])) as Record<
+  StationId,
+  { x: number; z: number }
+>;
 const dist = (a: StationId, b: StationId) => Math.hypot(pos[a].x - pos[b].x, pos[a].z - pos[b].z);
 const PROD = { code: 'coder', test: 'tester', ship: 'drone' } as const;
 
@@ -71,7 +74,9 @@ function play(style: Style, seed: number, verbose: boolean) {
   const shop = () => {
     for (let guard = 0; guard < 200; guard++) {
       let bought = false;
-      const ups = UPGRADES.filter((u) => g.upgradeVisible(u) && u.cost <= g.cash).sort((a, b) => a.cost - b.cost);
+      const ups = UPGRADES.filter((u) => g.upgradeVisible(u) && u.cost <= g.cash).sort(
+        (a, b) => a.cost - b.cost,
+      );
       if (ups.length) bought = g.buyUpgrade(ups[0].id);
       if (!bought && g.nextModel && g.training === null && g.nextModel.cost <= g.cash) {
         bought = g.buyModel();
@@ -91,7 +96,11 @@ function play(style: Style, seed: number, verbose: boolean) {
         if (stages.length) {
           let worst = stages[0];
           for (const s of stages) {
-            if (g.counts[PROD[s]] * g.perBot(PROD[s]) < g.counts[PROD[worst]] * g.perBot(PROD[worst])) worst = s;
+            if (
+              g.counts[PROD[s]] * g.perBot(PROD[s]) <
+              g.counts[PROD[worst]] * g.perBot(PROD[worst])
+            )
+              worst = s;
           }
           const botCost = g.producerCost(PROD[worst]);
           const total = g.counts.coder + g.counts.tester + g.counts.drone;
