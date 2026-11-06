@@ -611,8 +611,10 @@ export class Game {
       if (typeof d.cash !== 'number') return 0;
       this.cash = d.cash;
       this.lifetime = d.lifetime;
-      [this.desk, this.inbox, this.outbox, this.dock, this.laptop.code, this.laptop.builds] =
-        d.piles ?? [0, d.code ?? 0, 0, d.builds ?? 0, 0, 0];
+      const piles: unknown[] = d.piles ?? [0, d.code, 0, d.builds];
+      [this.desk, this.inbox, this.outbox, this.dock, this.laptop.code, this.laptop.builds] = [
+        0, 1, 2, 3, 4, 5,
+      ].map((i) => Number(piles[i]) || 0);
       this.laptopTier = Math.min(d.laptopTier ?? 0, LAPTOPS.length - 1);
       this.venue = Math.min(d.venue ?? 0, VENUES.length - 1);
       this.apps = d.apps;

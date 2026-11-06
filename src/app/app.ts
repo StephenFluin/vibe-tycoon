@@ -14,12 +14,14 @@ import {
   NEWS,
   PRODUCERS,
   ProducerId,
+  LAPTOPS,
   STATIONS,
   Stage,
   StationId,
   Track,
   UPGRADES,
   UpgradeDef,
+  VENUES,
 } from './game/content';
 import { fmt, fmtTime } from './game/format';
 import { Game, GameEvent, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
@@ -111,15 +113,23 @@ const MAX_AWAY_SECONDS = 3600;
                   >{{ s.name }} <kbd>{{ s.key }}</kbd></b
                 >
                 <span>{{ fmt(game.rates[s.id]) }}/s</span>
+                @if (s.id !== 'code') {
+                  <span class="wait">📥 {{ fmt(s.id === 'test' ? game.inbox : game.dock) }}</span>
+                }
               </span>
               @if (game.bottleneck === s.id) {
                 <i class="tag">slowest</i>
               }
             </button>
             @if (!$last) {
-              <span class="pipe">
-                <span class="arrow">➜</span>
-                <span class="buf">{{ fmt(s.id === 'code' ? game.code : game.builds) }}</span>
+              <span
+                class="pipe"
+                [title]="
+                  s.id === 'code' ? 'code waiting to be moved' : 'builds waiting to be moved'
+                "
+              >
+                <span class="arrow">{{ carrier(s.id) }}</span>
+                <span class="buf">{{ fmt(s.id === 'code' ? game.desk : game.outbox) }}</span>
               </span>
             }
           }
@@ -169,6 +179,15 @@ const MAX_AWAY_SECONDS = 3600;
         </div>
 
         <div class="action">
+          @if (!(game.wifi && game.conveyor)) {
+            <div class="laptop" [class.full]="game.laptopLoad >= game.laptopCap * 0.999">
+              <b>💻 {{ fmt(floor(game.laptopLoad)) }}/{{ fmt(game.laptopCap) }}</b>
+              <span class="bar">
+                <i class="code" [style.width.%]="(game.laptop.code / game.laptopCap) * 100"></i>
+                <i class="built" [style.width.%]="(game.laptop.builds / game.laptopCap) * 100"></i>
+              </span>
+            </div>
+          }
           <div class="hint">{{ hint() }}</div>
           @if (game.station) {
             <button class="mash" (pointerdown)="mash($event)">MASH! <kbd>space</kbd></button>
@@ -185,6 +204,55 @@ const MAX_AWAY_SECONDS = 3600;
 
       <aside class="shop">
         <h1 class="logo">Vibe Tycoon <small>an idle game about the AI era</small></h1>
+
+        <section>
+          <h2>
+            💻 Laptop
+            <small>{{ laptops[game.laptopTier].name }} · carries {{ fmt(game.laptopCap) }}</small>
+          </h2>
+          @if (game.nextLaptop; as l) {
+            <button
+              class="item"
+              [class.afford]="game.cash >= l.cost"
+              [disabled]="game.cash < l.cost"
+              (click)="buy(game.buyLaptop())"
+            >
+              <span class="emoji">💻</span>
+              <span class="body">
+                <b>{{ l.name }}</b>
+                <small>{{ l.desc }}</small>
+                <small class="fx">Carries {{ fmt(l.cap) }} apps · ×1.25 your hands</small>
+              </span>
+              <span class="cost">\${{ fmt(l.cost) }}</span>
+            </button>
+          } @else {
+            <div class="card"><small>The best laptop money can buy. It is mostly fans.</small></div>
+          }
+        </section>
+
+        <section>
+          <h2>
+            🏢 HQ <small>{{ venues[game.venue].emoji }} {{ venues[game.venue].name }}</small>
+          </h2>
+          @if (game.nextVenue; as v) {
+            <button
+              class="item big"
+              [class.afford]="game.cash >= v.cost"
+              [disabled]="game.cash < v.cost"
+              (click)="buy(game.buyVenue())"
+            >
+              <span class="emoji">{{ v.emoji }}</span>
+              <span class="body">
+                <b>Move to {{ v.name }}</b>
+                <small>{{ v.tagline }}</small>
+                <small class="fx">Room for {{ room(v.botCap) }} of each bot · all bots ×1.15</small>
+              </span>
+              <span class="cost">\${{ fmt(v.cost) }}</span>
+            </button>
+          } @else {
+            <div class="card"><small>There is nowhere higher to go. Literally.</small></div>
+          }
+        </section>
 
         <section>
           <h2>🧠 Model</h2>
@@ -236,14 +304,15 @@ const MAX_AWAY_SECONDS = 3600;
             @if (game.producerUnlocked(p.id)) {
               <button
                 class="item"
-                [class.afford]="game.cash >= game.producerCost(p.id, amount(p.id))"
-                [disabled]="game.cash < game.producerCost(p.id, amount(p.id))"
+                [class.afford]="!full(p.id) && game.cash >= game.producerCost(p.id, amount(p.id))"
+                [disabled]="full(p.id) || game.cash < game.producerCost(p.id, amount(p.id))"
                 (click)="buy(game.buyProducer(p.id, amount(p.id)))"
               >
                 <span class="emoji">{{ p.emoji }}</span>
                 <span class="body">
                   <b
-                    >{{ p.name }} <i class="count">×{{ game.counts[p.id] }}</i></b
+                    >{{ p.name }}
+                    <i class="count">{{ game.counts[p.id] }}/{{ room(game.cap(p.id)) }}</i></b
                   >
                   <small>{{ p.desc }}</small>
                   @if (p.stage) {
@@ -253,10 +322,14 @@ const MAX_AWAY_SECONDS = 3600;
                   }
                 </span>
                 <span class="cost">
-                  @if (amount(p.id) > 1) {
-                    <i>×{{ amount(p.id) }}</i>
+                  @if (full(p.id)) {
+                    FULL <i>bigger HQ needed</i>
+                  } @else {
+                    @if (amount(p.id) > 1) {
+                      <i>×{{ amount(p.id) }}</i>
+                    }
+                    \${{ fmt(game.producerCost(p.id, amount(p.id))) }}
                   }
-                  \${{ fmt(game.producerCost(p.id, amount(p.id))) }}
                 </span>
               </button>
             } @else if (firstLocked() === p.id) {
@@ -344,13 +417,14 @@ const MAX_AWAY_SECONDS = 3600;
               chiropractor would describe as "a cry for help".
             </p>
             <ol>
-              <li><b>CODE</b> — walk to the desk and write some code.</li>
-              <li><b>TEST</b> — carry it to the bench and test it.</li>
-              <li><b>SHIP</b> — smack the big red button. Get paid.</li>
+              <li><b>CODE</b> — walk to the desk and type code onto your laptop.</li>
+              <li><b>TEST</b> — carry the laptop to the bench and test what is on it.</li>
+              <li><b>SHIP</b> — carry the tested builds to the launch pad. Get paid.</li>
             </ol>
             <p>
-              Then buy bots to do it for you, train smarter models, bolt cybernetics onto your body,
-              and scale up until you are shipping <b>millions of apps per minute</b>.
+              Buy a bigger laptop, then bots, then Wi-Fi so nobody has to carry anything. Train
+              smarter models, bolt cybernetics onto your body, move out of the garage, and scale up
+              until you are shipping <b>millions of apps per minute</b>.
             </p>
             <p class="keys">
               <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · drag the view (or <kbd>←</kbd>
@@ -444,6 +518,8 @@ export class App implements OnDestroy {
   protected readonly stages = STAGE_UI;
   protected readonly producers = PRODUCERS;
   protected readonly implants = IMPLANTS;
+  protected readonly laptops = LAPTOPS;
+  protected readonly venues = VENUES;
   protected readonly achievements = ACHIEVEMENTS;
   protected readonly qtys: Qty[] = [1, 10, 'max'];
   protected readonly upgradeCount = UPGRADES.length;
@@ -565,7 +641,21 @@ export class App implements OnDestroy {
   /** How many bots one click buys with the current ×1 / ×10 / MAX setting. */
   protected amount(id: ProducerId): number {
     const q = this.qty();
-    return q === 'max' ? Math.max(1, this.game.maxAffordable(id)) : q;
+    const room = this.game.cap(id) - this.game.counts[id];
+    return Math.max(1, q === 'max' ? this.game.maxAffordable(id) : Math.min(q, room));
+  }
+
+  protected full(id: ProducerId): boolean {
+    return this.game.counts[id] >= this.game.cap(id);
+  }
+
+  protected room(cap: number): string {
+    return isFinite(cap) ? String(cap) : '∞';
+  }
+
+  /** What moves work onward from a station: your legs, until you buy something better. */
+  protected carrier(stage: Stage): string {
+    return stage === 'code' ? (this.game.wifi ? '📶' : '🚶') : this.game.conveyor ? '🛤️' : '🚶';
   }
 
   protected firstLocked(): ProducerId | undefined {
@@ -578,6 +668,7 @@ export class App implements OnDestroy {
 
   protected fx(u: UpgradeDef): string {
     if (u.win) return 'Finishes the game. No pressure.';
+    if (u.note) return u.note;
     const names: Record<string, string> = {
       manual: 'your hands',
       coder: 'Code Monkeys',
@@ -600,22 +691,40 @@ export class App implements OnDestroy {
         ? '🧠 Nothing is training. Buy the next model in the shop first.'
         : '🧠 It knows you are standing here.';
     }
-    // hand-holding for the very first loop
-    if (g.lifetime < 40 && g.counts.coder + g.counts.tester + g.counts.drone === 0) {
-      if (g.builds >= 1 && g.station !== 'ship')
-        return '👉 Step 3: you have tested builds. Walk to SHIP to sell them!';
-      if (g.station === 'ship' && g.builds < 0.5)
-        return g.code >= 1
-          ? '👉 Nothing left to ship. Go TEST your code.'
-          : '👉 Nothing left to ship. Back to CODE!';
-      if (g.code >= 6 && g.station !== 'test' && g.station !== 'ship')
-        return '👉 Step 2: nice pile of code. Walk to TEST to test it.';
-      if (g.station === 'test' && g.code < 0.5)
-        return g.builds >= 1
-          ? '👉 All tested. Walk to SHIP!'
-          : '👉 Nothing to test. Go CODE first.';
-      if (!g.station)
-        return '👉 Step 1: walk up to the CODE desk (press 1, click it, or use WASD).';
+    // until the network is bought, tell the player what their laptop is for
+    if (!(g.wifi && g.conveyor)) {
+      const lap = g.laptop;
+      const full = g.laptopLoad >= g.laptopCap * 0.999;
+      const load = `${fmt(Math.floor(g.laptopLoad))}/${fmt(g.laptopCap)}`;
+      if (g.station === 'code' && !g.wifi) {
+        return full
+          ? '💻 Laptop full! Carry it to TEST (press 2).'
+          : `⌨️ Coding onto your laptop… ${load}. Mash SPACE to type faster.`;
+      }
+      if (g.station === 'test') {
+        if (g.inbox > 0.5 && g.counts.tester === 0)
+          return '🧪 Testing… mash SPACE! Tested builds hop back onto your laptop.';
+        if (lap.builds >= 1 && !g.conveyor)
+          return '💻 Tested builds loaded. Carry them to SHIP (press 4).';
+      }
+      if (g.station === 'ship' && g.dock > 0.5 && g.counts.drone === 0)
+        return '🚀 Shipping… mash SPACE!';
+      if (!g.station) {
+        if (lap.builds >= 1)
+          return '👉 You are carrying tested builds. Take them to SHIP (press 4).';
+        if (lap.code >= 1) {
+          return full
+            ? '👉 Your laptop is full of code. Take it to TEST (press 2).'
+            : '👉 You are carrying code. Take it to TEST (press 2), or fill up at CODE first.';
+        }
+        if (!g.conveyor && g.outbox >= 1)
+          return '👉 Tested builds are waiting at TEST. Go pick them up (press 2).';
+        if (!g.wifi && g.desk >= 1) return '👉 Code is piling up at CODE. Go pick it up (press 1).';
+        if (g.apps < 1)
+          return '👉 Step 1: walk up to the CODE desk (press 1, click it, or WASD) and fill your laptop.';
+      }
+      if (!g.wifi && g.desk > g.laptopCap * 3)
+        return '📦 Code is piling up faster than you can carry it. Bigger laptop? Wi-Fi?';
     }
     if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
     if (this.mouseLook())

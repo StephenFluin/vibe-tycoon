@@ -19,8 +19,8 @@ export interface StationDef {
 
 /** Stations sit in an arc at the back of the office; the player works from just in front of them. */
 export const STATIONS: StationDef[] = [
-  { id: 'code', label: 'CODE', x: -10, z: -3, spot: 2.1 },
-  { id: 'test', label: 'TEST', x: -3.5, z: -6, spot: 2.1 },
+  { id: 'code', label: 'CODE', x: -10, z: -3, spot: 2.6 },
+  { id: 'test', label: 'TEST', x: -3.5, z: -6, spot: 2.6 },
   { id: 'lab', label: 'TRAIN', x: 3.5, z: -6, spot: 2.3 },
   { id: 'ship', label: 'SHIP', x: 10, z: -3, spot: 2.9 },
 ];

@@ -9,10 +9,13 @@ import {
   Stage,
   StationDef,
   StationId,
+  VENUES,
 } from './content';
 import { fmt } from './format';
 import { Game, GameEvent } from './game';
-import { ball, box, clamp, cone, damp, glow, label, Label, mat, torus } from './helpers';
+import { ball, box, clamp, damp, glow, label, Label, mat, torus } from './helpers';
+import { LaptopModel } from './laptop';
+import { AppMountain, WorkPile } from './piles';
 import { PlayerRig, Pose } from './player';
 import {
   clutter,
@@ -25,7 +28,6 @@ import {
   fire,
   gpuRack,
   investor,
-  island,
   LabProp,
   modelLab,
   Prop,
@@ -36,6 +38,7 @@ import {
   testerBot,
 } from './props';
 import { Sfx } from './sfx';
+import { buildVenue, city, ROOM, VenueScene } from './venues';
 import { Viewmodel } from './viewmodel';
 
 export interface WorldHooks {
@@ -81,7 +84,7 @@ const APP_COLORS = [0xff6b6b, 0xffd43b, 0x69db7c, 0x4dd8ff, 0xb197fc, 0xff8fab, 
 const MAX_BOTS_SHOWN = 12;
 const MAX_RACKS_SHOWN = 14;
 const PARTICLES = 240;
-const BOUNDS = { x: 15.5, zMin: -8.5, zMax: 6.5 };
+const BOUNDS = { x: 16.4, zMin: -8.8, zMax: 7.2 };
 const MEOWS = ['meow', 'mrrp?', 'prrrt', '…', 'MEOW.', '*judges you*'];
 
 const EYE_HEIGHT = 1.95;
@@ -132,6 +135,7 @@ export class World {
   private drag: { x: number; y: number; moved: number; touch: boolean } | null = null;
   private locked = false;
   private hands = new Viewmodel();
+  private laptop = new LaptopModel();
   private rig = new PlayerRig();
   private bodyScene = new THREE.Scene();
   private bodyCam = new THREE.PerspectiveCamera(32, 0.8, 0.1, 30);
@@ -152,6 +156,21 @@ export class World {
   private catHop = 0;
   private catCooldown = 0;
   private auraRing: THREE.Mesh;
+
+  private hemi = new THREE.HemisphereLight(0xffffff, 0xb9a6ff, 1.5);
+  private sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
+  private venue: VenueScene | null = null;
+  private city = city();
+  private ground: THREE.Mesh;
+  private dockSlab: THREE.Group;
+  private curtain = document.createElement('div');
+  private piles = {
+    desk: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -7.4, -1.6, 'code'),
+    inbox: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -6.3, -3.9, 'to test'),
+    outbox: new WorkPile([0xffd43b, 0xfcc419, 0xffe066], -0.7, -3.9, 'tested'),
+    dock: new WorkPile([0xffd43b, 0xfcc419, 0xffe066], 6.5, -2.4, 'to ship'),
+  };
+  private mountain = new AppMountain();
 
   private clouds: THREE.Group[] = [];
   private stars!: THREE.Points;
@@ -191,8 +210,7 @@ export class World {
     this.renderer.autoClear = false;
     this.camera.rotation.order = 'YXZ';
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb9a6ff, 1.5));
-    const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
+    const sun = this.sun;
     sun.position.set(9, 20, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -205,9 +223,25 @@ export class World {
       far: 60,
     });
     sun.shadow.bias = -0.0005;
-    this.scene.add(sun);
+    this.scene.add(this.hemi, sun, clutter());
 
-    this.scene.add(island(), clutter());
+    // the world outside the office: ground, a city, and somewhere for shipped apps to pile up
+    this.ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(1200, 1200),
+      new THREE.MeshStandardMaterial({ color: 0x7bc96f, roughness: 1 }),
+    );
+    this.ground.rotation.x = -Math.PI / 2;
+    this.dockSlab = new THREE.Group();
+    const slab = box(190, 0.6, 150, mat(0x596072), ROOM.x + 95.6, -0.42, -8);
+    slab.castShadow = false;
+    const stripe = box(190, 0.62, 1.2, mat(0xffd43b), ROOM.x + 95.6, -0.42, 67.4);
+    stripe.castShadow = false;
+    this.dockSlab.add(slab, stripe, stripe.clone().translateZ(-150.8));
+    this.mountain.group.position.y = -0.14;
+    this.scene.add(this.ground, this.city, this.dockSlab, this.mountain.group);
+    for (const pile of Object.values(this.piles)) this.scene.add(pile.group);
+    this.hands.scene.add(this.laptop.group);
+
     this.buildSky();
     this.buildStations();
     this.buildLabels();
@@ -272,6 +306,7 @@ export class World {
     this.bodyCam.lookAt(0, 1.45, 0);
 
     this.lab.setTier(game.tier);
+    this.setVenue(game.venue);
     this.appsSeen = game.apps;
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -287,30 +322,12 @@ export class World {
     for (let i = 0; i < 18; i++) {
       const c = cloud();
       c.userData['angle'] = (i / 18) * Math.PI * 2 + Math.random() * 0.25;
-      c.userData['radius'] = 44 + Math.random() * 34;
-      c.position.y = -12 + Math.random() * 34;
-      c.scale.setScalar(1.3 + Math.random() * 1.4);
+      c.userData['radius'] = 60 + Math.random() * 60;
+      c.userData['height'] = Math.random();
+      c.scale.setScalar(2 + Math.random() * 2.5);
       this.clouds.push(c);
       this.scene.add(c);
     }
-    // other startups, floating in the distance on their own little rocks
-    const roofs = [0xff8fab, 0x63e6be, 0xffd43b, 0xb197fc, 0x4dd8ff, 0xffa94d];
-    roofs.forEach((color, i) => {
-      const a = (i / roofs.length) * Math.PI * 2 + 0.6;
-      const g = new THREE.Group();
-      const rock = cone(5, 7, mat(0x9c6644), 0, -3.7, 0, 6);
-      rock.rotation.x = Math.PI;
-      g.add(rock, box(8, 0.5, 8, mat(0x8ce99a), 0, 0, 0), box(3, 2, 3, mat(0xf1f3f5), 0, 1.2, 0));
-      g.add(box(3.4, 0.5, 3.4, mat(color), 0, 2.4, 0));
-      g.position.set(
-        Math.cos(a) * (70 + (i % 3) * 14),
-        -6 + (i % 4) * 5,
-        Math.sin(a) * (70 + (i % 3) * 14),
-      );
-      g.traverse((o) => (o.castShadow = o.receiveShadow = false));
-      this.scene.add(g);
-    });
-
     const geo = new THREE.BufferGeometry();
     const pts = new Float32Array(900 * 3);
     for (let i = 0; i < 900; i++) {
@@ -437,8 +454,8 @@ export class World {
       return l;
     };
     this.countLabels = {
-      coder: make(-11, 2.3, 2.4, '#63e6be'),
-      tester: make(-3.6, 2.3, -0.6, '#ffc078'),
+      coder: make(-15, 2.7, -3.6, '#63e6be'),
+      tester: make(-7.2, 2.7, -7.2, '#ffc078'),
       drone: make(10, 6.4, -3, '#fcc2d7'),
       rack: make(-10.5, 3.4, -10.2, '#d0bfff'),
     };
@@ -453,18 +470,69 @@ export class World {
     this.bodyFrame.className = 'bodycam';
     this.bodyFrame.innerHTML = '<span>BODY CAM</span>';
     this.floaters.className = 'floaters';
-    this.overlay.append(vision, crosshair, this.compass, this.bodyFrame, this.floaters);
+    this.curtain.className = 'curtain';
+    this.overlay.append(
+      vision,
+      crosshair,
+      this.compass,
+      this.bodyFrame,
+      this.floaters,
+      this.curtain,
+    );
+  }
+
+  /** Swap the building around the stations (and the light, and the view) for another one. */
+  private setVenue(level: number) {
+    if (this.venue) this.scene.remove(this.venue.group);
+    const v = (this.venue = buildVenue(level));
+    this.scene.add(v.group);
+    this.hemi.intensity = v.light.hemi;
+    this.hemi.color.setHex(v.light.sky);
+    this.hemi.groundColor.setHex(v.light.ground);
+    this.sun.intensity = v.light.sun;
+    this.sun.color.setHex(v.light.sunColor);
+    this.ground.position.y = -v.elevation - 0.3;
+    (this.ground.material as THREE.MeshStandardMaterial).color.setHex(v.outside);
+    this.city.position.y = -v.elevation - 0.3;
+    this.dockSlab.visible = v.dock;
+    for (const c of this.clouds) {
+      c.position.y = v.clouds[0] + (v.clouds[1] - v.clouds[0]) * (c.userData['height'] as number);
+    }
+  }
+
+  /** Moving day: fade to black, swap the scenery, walk in the front door of the new place. */
+  private moveTo(level: number) {
+    const v = VENUES[level];
+    this.curtain.innerHTML = '';
+    const small = document.createElement('small');
+    small.textContent = `Welcome to ${v.name}`;
+    this.curtain.append('📦 MOVING DAY', small);
+    this.curtain.classList.remove('on');
+    void this.curtain.offsetWidth;
+    this.curtain.classList.add('on');
+    setTimeout(() => {
+      this.setVenue(level);
+      this.pos.set(0, 0, 5);
+      this.yaw = 0;
+      this.pitch = 0;
+      this.target = null;
+      this.burstAhead(60);
+    }, 600);
   }
 
   private botHome(kind: BotKind, i: number, out: THREE.Vector3) {
-    if (kind === 'coder') out.set(-13 + (i % 4) * 1.3, 0, 0.6 + Math.floor(i / 4) * 1.4);
-    else if (kind === 'tester') out.set(-5.6 + (i % 4) * 1.3, 0, -2.2 + Math.floor(i / 4) * 1.3);
-    else {
+    // monkeys line the wall beside the code desk; gremlins flank the test bench
+    if (kind === 'coder') out.set(-15.8 + (i % 2) * 1.5, 0, -7.4 + Math.floor(i / 2) * 1.45);
+    else if (kind === 'tester') {
+      const side = i % 2 ? 1 : -1;
+      const n = Math.floor(i / 2);
+      out.set(-3.5 + side * (3.1 + (n % 2) * 1.2), 0, -7.9 + Math.floor(n / 2) * 1.2);
+    } else {
       const a = (i / MAX_BOTS_SHOWN) * Math.PI * 2 + this.t * 0.45;
-      const r = 2.9 + (i % 2) * 0.9;
+      const r = 2.1 + (i % 2) * 0.8;
       out.set(
         10 + Math.cos(a) * r,
-        3.6 + (i % 3) * 0.55 + Math.sin(this.t * 2 + i) * 0.2,
+        3.9 + (i % 3) * 0.4 + Math.sin(this.t * 2 + i) * 0.12,
         -3 + Math.sin(a) * r,
       );
     }
@@ -684,6 +752,7 @@ export class World {
     for (let left = seconds; left > 0; left -= 0.5) this.game.tick(Math.min(0.5, left));
     for (const e of this.game.events) {
       if (e.kind === 'tier') this.lab.setTier(e.tier);
+      if (e.kind === 'venue') this.setVenue(e.level);
       if (e.kind === 'tier' || e.kind === 'achievement' || e.kind === 'win') this.hooks.onEvent(e);
     }
     this.game.events.length = 0;
@@ -755,6 +824,21 @@ export class World {
     this.hands.update(dt, this.pose, this.camera.aspect, buzz);
     this.rig.update(dt, this.pose, buzz);
     this.rig.root.rotation.y = Math.sin(this.t * 0.6) * 0.7;
+
+    this.venue?.update(dt, this.t);
+    this.piles.desk.set(g.desk, dt);
+    this.piles.inbox.set(g.inbox, dt);
+    this.piles.outbox.set(g.outbox, dt);
+    this.piles.dock.set(g.dock, dt);
+    this.mountain.set(g.apps, g.shipAvg, dt);
+    this.laptop.set(
+      g.laptopTier,
+      g.laptop.code,
+      g.laptop.builds,
+      g.laptopCap,
+      !(g.wifi && g.conveyor),
+    );
+    this.laptop.update(dt, this.pose, this.t);
 
     this.updateStations(dt);
     this.updateBots(dt);
@@ -862,7 +946,7 @@ export class World {
     this.targetStation = null;
     if (st && this.steer) {
       // turn to face the thing you came here to use
-      const pitch = st.def.id === 'ship' ? -0.02 : st.def.id === 'lab' ? 0.02 : -0.1;
+      const pitch = st.def.id === 'ship' ? -0.02 : st.def.id === 'lab' ? 0.02 : -0.08;
       this.lookAssist = {
         yaw: Math.atan2(-(st.def.x - this.pos.x), -(st.def.z - this.pos.z)),
         pitch,
@@ -930,6 +1014,17 @@ export class World {
         }
         case 'buy':
           this.sfx.buy();
+          break;
+        case 'venue':
+          this.sfx.fanfare();
+          this.moveTo(e.level);
+          break;
+        case 'carry':
+          this.sfx.thunk(e.what === 'drop');
+          this.hudFloater(
+            (e.what === 'drop' ? '📤 dropped off ' : '📥 picked up ') + fmt(Math.floor(e.amount)),
+            'plain',
+          );
           break;
         case 'win':
           this.sfx.fanfare();
@@ -1003,7 +1098,8 @@ export class World {
         this.scene.add(prop.group);
         slots.push({ prop, grow: 0 });
         this.botHome(kind, slots.length - 1, home);
-        this.burst(home.x, home.y + 1, home.z, 10);
+        // confetti for a new hire (but not for the whole staff when a save loads)
+        if (this.t > 1) this.burst(home.x, home.y + 1, home.z, 10);
       }
       const activity =
         g.incident?.stage === stageOf[kind] ? 0.05 : this.stageActivity(stageOf[kind]);
@@ -1011,12 +1107,12 @@ export class World {
         slot.grow = damp(slot.grow, i < want ? 1 : 0, 8, dt);
         // overshoot a little so new bots pop in
         slot.prop.group.scale.setScalar(
-          Math.max(0.01, slot.grow * (1 + 0.25 * Math.sin(slot.grow * Math.PI))),
+          Math.max(0.01, 0.85 * slot.grow * (1 + 0.25 * Math.sin(slot.grow * Math.PI))),
         );
         this.botHome(kind, i, home);
         slot.prop.group.position.copy(home);
         if (kind === 'drone') slot.prop.group.rotation.y = this.t * 0.45 + i;
-        else if (kind === 'coder') slot.prop.group.rotation.y = Math.PI * 0.85;
+        else if (kind === 'coder') slot.prop.group.rotation.y = Math.PI / 2;
         slot.prop.update(dt, this.t, activity);
       });
       this.setCount(kind, g.counts[kind]);
@@ -1110,7 +1206,7 @@ export class World {
       const r = c.userData['radius'] as number;
       c.position.x = Math.cos(a) * r;
       c.position.z = Math.sin(a) * r - 2;
-      (c.userData['mat'] as THREE.Material).opacity = 1 - night * 0.8;
+      (c.userData['mat'] as THREE.Material).opacity = 1 - night * 0.55;
     }
     this.orbital.visible = g.owned.has('orbital');
     this.orbital.rotation.y += dt * 0.07;

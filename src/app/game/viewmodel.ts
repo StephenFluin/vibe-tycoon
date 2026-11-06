@@ -48,7 +48,7 @@ export class Viewmodel {
     const root = new THREE.Group();
     const sleeve = spare ? mat(CHROME.color, CHROME) : mat(SLEEVE);
     // forearm runs back toward the camera
-    const arm = box(0.15, 0.15, 0.7, sleeve, 0, 0, 0.42);
+    const arm = box(0.14, 0.14, 0.5, sleeve, 0, 0, 0.3);
     const cuff = box(0.17, 0.17, 0.06, mat(spare ? 0x4dd8ff : 0x6a4be0), 0, 0, 0.06);
     root.add(arm, cuff);
     const palm = box(0.17, 0.07, 0.17, mat(SKIN), 0, 0, -0.06);
@@ -142,10 +142,10 @@ export class Viewmodel {
           type -
           this.slam * 0.05 +
           Math.sin(p * 0.3 + i) * 0.006,
-        -0.62 - this.raise * 0.08 + walkSway * 0.04,
+        -0.76 - this.raise * 0.05 + walkSway * 0.04,
       );
       h.root.rotation.set(
-        -0.18 - this.raise * 0.22 + this.slam * 0.25,
+        0.45 - this.raise * 0.25 - this.slam * 0.2,
         -s * (0.12 + (spare ? 0.25 : 0)),
         s * 0.05,
       );

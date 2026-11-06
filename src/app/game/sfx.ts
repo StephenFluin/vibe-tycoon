@@ -54,6 +54,10 @@ export class Sfx {
     this.lastShip = now;
     this.tone(700, 0.12, 'triangle', 0.035, 0, 1400);
   }
+  /** Loading or unloading the laptop. */
+  thunk(drop: boolean) {
+    this.tone(drop ? 220 : 330, 0.09, 'triangle', 0.06, 0, drop ? 110 : 520);
+  }
   buy() {
     [660, 880, 1320].forEach((f, i) => this.tone(f, 0.09, 'square', 0.03, i * 0.06));
   }

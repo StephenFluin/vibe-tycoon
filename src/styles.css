@@ -152,7 +152,7 @@ kbd {
 
 .compass {
   position: absolute;
-  top: 152px;
+  top: 172px;
   left: 50%;
   translate: -50% 0;
   width: min(440px, 62%);
@@ -556,7 +556,7 @@ kbd {
 .action {
   position: absolute;
   left: 50%;
-  bottom: 56px;
+  top: 220px;
   translate: -50% 0;
   display: flex;
   flex-direction: column;
@@ -565,6 +565,41 @@ kbd {
   width: max-content;
   max-width: min(560px, calc(100% - 24px));
   pointer-events: none;
+}
+/* the 3d laptop already shows this; the flat version is for small screens */
+.laptop {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 99px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.laptop.full {
+  background: #ffc9c9;
+  animation: shake 0.3s infinite;
+}
+.laptop .bar {
+  display: flex;
+  width: 110px;
+  margin: 0;
+}
+.laptop .bar i {
+  transition: none;
+}
+.laptop .bar .code {
+  background: var(--green);
+}
+.laptop .bar .built {
+  background: var(--yellow);
+}
+.chip .wait {
+  font-size: 11px;
+  opacity: 0.75;
 }
 .hint {
   padding: 6px 16px;
@@ -590,6 +625,12 @@ kbd {
 }
 .mash kbd {
   color: var(--ink);
+}
+/* with a keyboard, space does this; the button is for fingers */
+@media (hover: hover) and (pointer: fine) {
+  .mash {
+    display: none;
+  }
 }
 .mash:active {
   translate: 0 5px;
@@ -1102,6 +1143,9 @@ small {
   .bodycam {
     display: none;
   }
+  .laptop {
+    display: flex;
+  }
   .banner {
     padding: 4px 10px 5px;
     font-size: 11px;
@@ -1110,6 +1154,7 @@ small {
     font-size: 12px;
   }
   .action {
+    top: auto;
     bottom: 92px;
   }
   .hint {

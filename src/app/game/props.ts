@@ -489,71 +489,9 @@ export function fire(): Prop {
 
 // ------------------------------------------------------------------ scenery
 
-export function island(): THREE.Group {
-  const g = new THREE.Group();
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#fff4d6';
-  ctx.fillRect(0, 0, 64, 64);
-  ctx.fillStyle = '#ffe8b0';
-  ctx.fillRect(0, 0, 32, 32);
-  ctx.fillRect(32, 32, 32, 32);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8.5, 5.375);
-  tex.magFilter = THREE.NearestFilter;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const top = box(
-    34,
-    0.6,
-    21.5,
-    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }),
-    0,
-    -0.3,
-    -2.75,
-  );
-  top.castShadow = false;
-  g.add(top);
-  g.add(box(34.6, 0.9, 22.1, mat(0x8ce99a), 0, -1.05, -2.75)); // grassy lip
-  const dirt = mat(0x9c6644);
-  const rock = cone(15, 11, dirt, 0, -7, -2.75, 7);
-  rock.rotation.x = Math.PI;
-  rock.scale.set(1.15, 1, 0.76);
-  g.add(rock);
-  for (const [x, z, r] of [
-    [-11, 3, 5],
-    [10, -6, 6],
-    [4, 6, 4],
-  ] as const) {
-    const chunk = cone(r, r * 1.6, mat(0x7f5539), x, -2.8 - r * 0.8, z - 1.5, 6);
-    chunk.rotation.x = Math.PI;
-    g.add(chunk);
-  }
-  return g;
-}
-
 /** Office clutter along the edges, purely for charm. */
 export function clutter(): THREE.Group {
   const g = new THREE.Group();
-  // potted plant
-  const plant = new THREE.Group();
-  plant.add(cyl(0.4, 0.3, 0.6, mat(0xe8590c), 0, 0.3, 0, 8));
-  for (let i = 0; i < 5; i++) {
-    const leaf = cone(
-      0.22,
-      1.2,
-      mat(0x2f9e44),
-      Math.sin(i * 1.3) * 0.25,
-      1.1,
-      Math.cos(i * 1.3) * 0.25,
-      5,
-    );
-    leaf.rotation.set(Math.cos(i * 1.3) * 0.4, 0, -Math.sin(i * 1.3) * 0.4);
-    plant.add(leaf);
-  }
-  plant.position.set(-14.8, 0, 6.2);
-  g.add(plant);
   // pizza box tower
   for (let i = 0; i < 6; i++) {
     const p = box(
