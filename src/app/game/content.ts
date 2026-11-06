@@ -22,7 +22,7 @@ export const STATIONS: StationDef[] = [
   { id: 'code', label: 'CODE', x: -10, z: -3, spot: 2.6 },
   { id: 'test', label: 'TEST', x: -3.5, z: -6, spot: 2.6 },
   { id: 'lab', label: 'TRAIN', x: 3.5, z: -6, spot: 2.3 },
-  { id: 'ship', label: 'SHIP', x: 10, z: -3, spot: 2.9 },
+  { id: 'ship', label: 'SHIP', x: 10, z: -3, spot: 3.5 },
 ];
 export const BASE_WALK_SPEED = 4.6;
 

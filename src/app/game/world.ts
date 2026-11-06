@@ -307,6 +307,7 @@ export class World {
 
     this.lab.setTier(game.tier);
     this.setVenue(game.venue);
+    this.sky.setHex(SKY[Math.min(game.tier, SKY.length - 1)]);
     this.appsSeen = game.apps;
 
     this.resizeObserver = new ResizeObserver(() => this.resize());

@@ -131,8 +131,8 @@ export class Viewmodel {
     const place = (h: Hand, i: number, spare: boolean) => {
       const s = h.side;
       const walkSway = pose === 'walk' ? Math.sin(p + (s > 0 ? Math.PI : 0)) : 0;
-      const restY = spare ? -0.62 : -0.5;
-      const workY = spare ? -0.4 : -0.3;
+      const restY = spare ? -0.62 : -0.52;
+      const workY = spare ? -0.44 : -0.36;
       const type = working ? Math.sin(p * (spare ? 1.3 : 1) + i * 2.1) * 0.02 : 0;
       h.root.position.set(
         s * (spread + (spare ? 0.2 : 0)) + (Math.random() - 0.5) * jitter * 0.012,
@@ -153,6 +153,7 @@ export class Viewmodel {
       all.forEach((f, j) => {
         f.rotation.x = working ? Math.max(0, Math.sin(p * 1.7 + j * 1.9 + i)) * -0.9 : -0.25;
       });
+      h.root.scale.setScalar(0.82);
       h.orbit.rotation.z += dt * 8;
       h.light.scale.setScalar(1 + Math.sin(p * 0.8 + i) * 0.12);
     };
