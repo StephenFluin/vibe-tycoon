@@ -77,6 +77,179 @@ kbd {
   overflow: hidden;
 }
 
+.floaters,
+.vision {
+  position: absolute;
+  inset: 0;
+}
+
+/* eye implants change what the world looks like */
+.overlay[data-eyes='1'] .vision {
+  box-shadow: inset 0 0 140px rgba(77, 216, 255, 0.4);
+}
+.overlay[data-eyes='2'] .vision,
+.overlay[data-eyes='3'] .vision {
+  box-shadow: inset 0 0 160px rgba(255, 77, 109, 0.45);
+  background: repeating-linear-gradient(0deg, rgba(255, 77, 109, 0.05) 0 2px, transparent 2px 5px);
+}
+.overlay[data-eyes='2'] .vision::before,
+.overlay[data-eyes='3'] .vision::before {
+  content: '';
+  position: absolute;
+  inset: 22% 24%;
+  border: 3px solid rgba(255, 77, 109, 0.55);
+  border-radius: 18px;
+  clip-path: polygon(
+    0 0,
+    14% 0,
+    14% 12%,
+    86% 12%,
+    86% 0,
+    100% 0,
+    100% 100%,
+    86% 100%,
+    86% 88%,
+    14% 88%,
+    14% 100%,
+    0 100%
+  );
+}
+.overlay[data-eyes='3'] .vision {
+  box-shadow: inset 0 0 160px rgba(105, 219, 124, 0.5);
+  background: repeating-linear-gradient(0deg, rgba(105, 219, 124, 0.06) 0 2px, transparent 2px 5px);
+}
+.overlay[data-eyes='3'] .vision::before {
+  border-color: rgba(105, 219, 124, 0.7);
+}
+.overlay[data-eyes='3'] .vision::after {
+  content: '◉ THIRD EYE: DEBUG VISION';
+  position: absolute;
+  left: 50%;
+  top: 20%;
+  translate: -50% -130%;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #b2f2bb;
+  text-shadow: 0 0 6px #2f9e44;
+}
+
+.crosshair {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.overlay[data-locked='true'] .crosshair {
+  display: block;
+}
+
+.compass {
+  position: absolute;
+  top: 152px;
+  left: 50%;
+  translate: -50% 0;
+  width: min(440px, 62%);
+  height: 36px;
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
+  border: 3px solid var(--ink);
+  border-radius: 99px;
+}
+.compass::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -7px;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-top-color: var(--yellow);
+}
+.blip {
+  position: absolute;
+  top: 50%;
+  translate: -50% -50%;
+  font-size: 20px;
+  line-height: 1;
+}
+.blip.small {
+  font-size: 14px;
+}
+.blip.off {
+  opacity: 0.5;
+  scale: 0.75;
+}
+.blip.busy {
+  filter: drop-shadow(0 0 5px #ffa94d) drop-shadow(0 0 2px #ffa94d);
+}
+.blip.alarm {
+  z-index: 1;
+  font-size: 24px;
+  opacity: 1;
+  animation: throb 0.5s ease-in-out infinite;
+}
+
+.bodycam {
+  position: absolute;
+  left: 12px;
+  bottom: 52px;
+  width: 128px;
+  height: 164px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+.bodycam span {
+  position: absolute;
+  left: 8px;
+  top: 5px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ff8787;
+}
+.bodycam span::before {
+  content: '● ';
+  animation: throb 1s infinite;
+}
+
+/* moving day: a quick fade to black while the scenery is swapped */
+.curtain {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: #fff;
+  font-size: 34px;
+  font-weight: 900;
+  text-align: center;
+  opacity: 0;
+}
+.curtain.on {
+  animation: curtain 2.4s ease-in-out forwards;
+}
+.curtain small {
+  display: block;
+  font-size: 16px;
+  opacity: 0.8;
+}
+@keyframes curtain {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  18%,
+  78% {
+    opacity: 1;
+  }
+}
+
 .floater {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -192,7 +365,8 @@ kbd {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.tool:hover {
+.tool:hover,
+.tool.on {
   background: var(--yellow);
 }
 .tool:active {
@@ -284,13 +458,13 @@ kbd {
 
 .banners {
   position: absolute;
-  top: 158px;
-  left: 12px;
+  top: 62px;
+  right: 12px;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 8px;
-  max-width: min(420px, calc(100% - 24px));
+  max-width: min(330px, calc(100% - 24px));
 }
 .banner {
   display: flex;
@@ -823,6 +997,15 @@ small {
     rotate: 1deg;
   }
 }
+@keyframes throb {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.3;
+  }
+}
 @keyframes shake {
   0%,
   100% {
@@ -908,8 +1091,16 @@ small {
     display: none;
   }
   .banners {
+    top: 132px;
+    right: 6px;
+    max-width: 62%;
+  }
+  .compass {
     top: 92px;
-    left: 6px;
+    height: 30px;
+  }
+  .bodycam {
+    display: none;
   }
   .banner {
     padding: 4px 10px 5px;
@@ -929,8 +1120,7 @@ small {
     font-size: 17px;
   }
   .toasts {
-    bottom: auto;
-    top: 92px;
+    bottom: 92px;
     right: 6px;
     max-width: 60%;
   }

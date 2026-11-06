@@ -5,6 +5,8 @@ import {
   EYE_VC_BONUS,
   FINGER_MULT,
   IMPLANTS,
+  LAPTOPS,
+  LAPTOP_HANDS,
   INCIDENTS,
   LEG_MULT,
   MANUAL_FACTOR,
@@ -18,6 +20,8 @@ import {
   Track,
   UPGRADES,
   UpgradeDef,
+  VENUES,
+  VENUE_SPEED,
   VC_LINES,
 } from './content';
 
@@ -30,6 +34,8 @@ export type GameEvent =
   | { kind: 'tier'; tier: number }
   | { kind: 'buy' }
   | { kind: 'achievement'; id: string }
+  | { kind: 'venue'; level: number }
+  | { kind: 'carry'; what: 'pickup' | 'drop'; amount: number }
   | { kind: 'coffee' }
   | { kind: 'win' };
 
@@ -65,6 +71,7 @@ export interface Stats {
   meters: number;
   babysat: number;
   maxBacklog: number;
+  carried: number;
 }
 const TAP_BANK_MAX = 1;
 /** Being at the lab trains this many times faster than leaving it alone. */
@@ -75,12 +82,22 @@ export const SAVE_KEY = 'vibe-tycoon-save-v1';
 /**
  * The whole economy, with no rendering in it, so the balance script can play it headless.
  * The pipeline is code → test → ship; each stage has bots plus (maybe) the player's own hands.
+ *
+ * Work sits in physical piles: `desk` (code written at CODE), `inbox` (code waiting at TEST),
+ * `outbox` (tested builds at TEST) and `dock` (builds waiting at SHIP). Until the Wi-Fi and
+ * conveyor upgrades are bought, the only thing that moves work between stations is the
+ * player's laptop.
  */
 export class Game {
   cash = 0;
   lifetime = 0;
-  code = 0;
-  builds = 0;
+  desk = 0;
+  inbox = 0;
+  outbox = 0;
+  dock = 0;
+  laptop = { code: 0, builds: 0 };
+  laptopTier = 0;
+  venue = 0;
   apps = 0;
   time = 0;
   counts: Record<ProducerId, number> = { coder: 0, tester: 0, drone: 0, rack: 0 };
@@ -112,6 +129,7 @@ export class Game {
     meters: 0,
     babysat: 0,
     maxBacklog: 0,
+    carried: 0,
   };
   achieved = new Set<string>();
   /** seconds of caffeine rush left */
@@ -153,6 +171,37 @@ export class Game {
     }
   }
 
+  /** all code that has been written but not yet tested, wherever it is sitting */
+  get code() {
+    return this.desk + this.inbox + this.laptop.code;
+  }
+  /** all tested builds that have not shipped yet */
+  get builds() {
+    return this.outbox + this.dock + this.laptop.builds;
+  }
+  get wifi() {
+    return this.owned.has('wifi');
+  }
+  get conveyor() {
+    return this.owned.has('conveyor');
+  }
+  get laptopCap() {
+    return LAPTOPS[this.laptopTier].cap;
+  }
+  get laptopLoad() {
+    return this.laptop.code + this.laptop.builds;
+  }
+  get nextLaptop() {
+    return LAPTOPS[this.laptopTier + 1] ?? null;
+  }
+  get nextVenue() {
+    return VENUES[this.venue + 1] ?? null;
+  }
+  /** How many of this producer the current HQ has room for. */
+  cap(id: ProducerId): number {
+    return id === 'rack' ? VENUES[this.venue].rackCap : VENUES[this.venue].botCap;
+  }
+
   get appValue() {
     return this.mult.value * this.modelValue * (1 + TROPHY_VALUE_BONUS * this.achieved.size);
   }
@@ -172,6 +221,7 @@ export class Game {
       this.mult.manual *
       Math.pow(FINGER_MULT, this.implants.fingers) *
       this.modelSpeed *
+      Math.pow(LAPTOP_HANDS, this.laptopTier) *
       (this.caffeine > 0 ? COFFEE_HANDS : 1)
     );
   }
@@ -195,7 +245,12 @@ export class Game {
   perBot(id: ProducerId): number {
     if (id === 'rack') return 0;
     return (
-      PRODUCER_BY_ID[id].rate * this.mult[id] * this.mult.bots * this.modelSpeed * this.rackMult
+      PRODUCER_BY_ID[id].rate *
+      this.mult[id] *
+      this.mult.bots *
+      this.modelSpeed *
+      this.rackMult *
+      Math.pow(VENUE_SPEED, this.venue)
     );
   }
 
@@ -247,13 +302,22 @@ export class Game {
     };
     for (const s of STAGES) this.rates[s] = bot[s] + manual(s);
 
-    const coded = bot.code * dt + manual('code') * work;
-    this.code += coded;
-    const tested = Math.min(this.code, bot.test * dt + manual('test') * work);
-    this.code -= tested;
-    this.builds += tested;
-    const shipped = Math.min(this.builds, bot.ship * dt + manual('ship') * work);
-    this.builds -= shipped;
+    this.moveWork();
+
+    // code: bots pile it on the desk; your own typing goes onto your laptop until it is full
+    const botCode = bot.code * dt;
+    const myCode = manual('code') * work;
+    const onLaptop = this.wifi ? 0 : Math.min(myCode, this.laptopCap - this.laptopLoad);
+    this.laptop.code += onLaptop;
+    this.desk += botCode + myCode - onLaptop;
+    const coded = botCode + myCode;
+
+    const tested = Math.min(this.inbox, bot.test * dt + manual('test') * work);
+    this.inbox -= tested;
+    this.outbox += tested;
+
+    const shipped = Math.min(this.dock, bot.ship * dt + manual('ship') * work);
+    this.dock -= shipped;
     this.apps += shipped;
     const earned = shipped * this.appValue;
     this.cash += earned;
@@ -276,6 +340,45 @@ export class Game {
       this.nextAchievementCheck = this.time + 0.5;
       this.checkAchievements();
     }
+  }
+
+  /**
+   * Moves work between piles: over the network if it has been bought, and on and off the
+   * player's laptop whenever they are standing at a station.
+   */
+  private moveWork() {
+    const lap = this.laptop;
+    if (this.wifi) {
+      this.inbox += this.desk + lap.code;
+      this.desk = lap.code = 0;
+    }
+    if (this.conveyor) {
+      this.dock += this.outbox + lap.builds;
+      this.outbox = lap.builds = 0;
+    }
+    let picked = 0;
+    let dropped = 0;
+    if (this.station === 'code' && !this.wifi) {
+      picked = Math.min(this.desk, this.laptopCap - this.laptopLoad);
+      this.desk -= picked;
+      lap.code += picked;
+    } else if (this.station === 'test') {
+      dropped = lap.code;
+      this.inbox += lap.code;
+      lap.code = 0;
+      if (!this.conveyor) {
+        picked = Math.min(this.outbox, this.laptopCap - this.laptopLoad);
+        this.outbox -= picked;
+        lap.builds += picked;
+      }
+    } else if (this.station === 'ship') {
+      dropped = lap.builds;
+      this.dock += lap.builds;
+      lap.builds = 0;
+    }
+    this.stats.carried += dropped;
+    if (dropped >= 1) this.events.push({ kind: 'carry', what: 'drop', amount: dropped });
+    else if (picked >= 1) this.events.push({ kind: 'carry', what: 'pickup', amount: picked });
   }
 
   /** Returns the stage the player's hands are still free for (fixing an incident uses them up). */
@@ -400,12 +503,12 @@ export class Game {
     const p = PRODUCER_BY_ID[id];
     const first = p.baseCost * Math.pow(p.growth, this.counts[id]);
     const n = Math.floor(Math.log((this.cash * (p.growth - 1)) / first + 1) / Math.log(p.growth));
-    return Math.max(0, n);
+    return Math.max(0, Math.min(n, this.cap(id) - this.counts[id]));
   }
 
   buyProducer(id: ProducerId, n = 1): boolean {
     const cost = this.producerCost(id, n);
-    if (n < 1 || cost > this.cash) return false;
+    if (n < 1 || cost > this.cash || this.counts[id] + n > this.cap(id)) return false;
     this.cash -= cost;
     this.counts[id] += n;
     this.events.push({ kind: 'buy' });
@@ -444,6 +547,25 @@ export class Game {
     return true;
   }
 
+  buyLaptop(): boolean {
+    const next = this.nextLaptop;
+    if (!next || next.cost > this.cash) return false;
+    this.cash -= next.cost;
+    this.laptopTier++;
+    this.events.push({ kind: 'buy' });
+    return true;
+  }
+
+  /** Moving day: a bigger HQ with room for more bots. */
+  buyVenue(): boolean {
+    const next = this.nextVenue;
+    if (!next || next.cost > this.cash) return false;
+    this.cash -= next.cost;
+    this.venue++;
+    this.events.push({ kind: 'venue', level: this.venue });
+    return true;
+  }
+
   nextImplant(track: Track) {
     return IMPLANTS.find((t) => t.id === track)!.levels[this.implants[track]] ?? null;
   }
@@ -463,8 +585,9 @@ export class Game {
     return JSON.stringify({
       cash: this.cash,
       lifetime: this.lifetime,
-      code: this.code,
-      builds: this.builds,
+      piles: [this.desk, this.inbox, this.outbox, this.dock, this.laptop.code, this.laptop.builds],
+      laptopTier: this.laptopTier,
+      venue: this.venue,
       apps: this.apps,
       time: this.time,
       counts: this.counts,
@@ -488,8 +611,10 @@ export class Game {
       if (typeof d.cash !== 'number') return 0;
       this.cash = d.cash;
       this.lifetime = d.lifetime;
-      this.code = d.code;
-      this.builds = d.builds;
+      [this.desk, this.inbox, this.outbox, this.dock, this.laptop.code, this.laptop.builds] =
+        d.piles ?? [0, d.code ?? 0, 0, d.builds ?? 0, 0, 0];
+      this.laptopTier = Math.min(d.laptopTier ?? 0, LAPTOPS.length - 1);
+      this.venue = Math.min(d.venue ?? 0, VENUES.length - 1);
       this.apps = d.apps;
       this.time = d.time;
       Object.assign(this.counts, d.counts);

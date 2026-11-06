@@ -5,7 +5,6 @@ import {
   COFFEE_SPOT,
   MODELS,
   ProducerId,
-  SPOT_OFFSET,
   STATIONS,
   Stage,
   StationDef,
@@ -13,7 +12,7 @@ import {
 } from './content';
 import { fmt } from './format';
 import { Game, GameEvent } from './game';
-import { ball, box, clamp, damp, glow, label, Label, mat, torus } from './helpers';
+import { ball, box, clamp, cone, damp, glow, label, Label, mat, torus } from './helpers';
 import { PlayerRig, Pose } from './player';
 import {
   clutter,
@@ -37,6 +36,7 @@ import {
   testerBot,
 } from './props';
 import { Sfx } from './sfx';
+import { Viewmodel } from './viewmodel';
 
 export interface WorldHooks {
   onEvent(e: GameEvent): void;
@@ -60,6 +60,12 @@ interface Slot {
   prop: Prop;
   grow: number;
 }
+interface Box {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
 
 const SIGN_COLORS: Record<StationId, string> = {
   code: '#63e6be',
@@ -67,6 +73,7 @@ const SIGN_COLORS: Record<StationId, string> = {
   lab: '#e599f7',
   ship: '#ff8fab',
 };
+const STATION_EMOJI: Record<StationId, string> = { code: '⌨️', test: '🧪', lab: '🧠', ship: '🚀' };
 const SKY = [
   0x9ad8ff, 0x9ad8ff, 0xffd6a5, 0xffb4c6, 0xc9a7ff, 0x8a6cf0, 0x3c2a8c, 0x1a1147, 0x090520,
 ];
@@ -76,13 +83,28 @@ const MAX_RACKS_SHOWN = 14;
 const PARTICLES = 240;
 const BOUNDS = { x: 15.5, zMin: -8.5, zMax: 6.5 };
 const MEOWS = ['meow', 'mrrp?', 'prrrt', '…', 'MEOW.', '*judges you*'];
-const CAM_OFFSET = new THREE.Vector3(0, 17, 21);
 
-/** Everything three.js: the office, the player, the bots, and the per-frame loop that drives the game. */
+const EYE_HEIGHT = 1.95;
+const PLAYER_RADIUS = 0.45;
+const TURN_SPEED = 2.4;
+const DRAG_LOOK = 0.005;
+const LOCKED_LOOK = 0.0022;
+const MAX_PITCH = 1.25;
+/** how much of the compass strip (in radians either side of straight ahead) is "on screen" */
+const COMPASS_SPAN = 1.3;
+
+function wrapAngle(a: number) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+/**
+ * Everything three.js: the office seen through the player's own eyes, their hands, the bots,
+ * and the per-frame loop that drives the game.
+ */
 export class World {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(40, 1, 0.5, 500);
+  private camera = new THREE.PerspectiveCamera(68, 1, 0.1, 600);
   private raycaster = new THREE.Raycaster();
   private resizeObserver: ResizeObserver;
   private raf = 0;
@@ -91,14 +113,32 @@ export class World {
   private refreshIn = 0;
   private disposers: (() => void)[] = [];
 
-  private rig = new PlayerRig();
-  private pos = new THREE.Vector3(-5, 0, 2.5);
-  private facing = 0;
+  // the player: a position, a head, a pair of hands, and a body only the body-cam can see
+  private pos = new THREE.Vector3(0, 0, 4.2);
+  private yaw = 0;
+  private pitch = -0.05;
   private target: THREE.Vector3 | null = null;
-  private marker: THREE.Mesh;
+  private targetStation: StationRig | null = null;
+  /** while auto-walking, turn the head toward where we're going (until the player looks around) */
+  private steer = false;
+  private lookAssist: { yaw: number; pitch: number; left: number } | null = null;
+  private stuckFor = 0;
+  private walkBlend = 0;
+  private bobPhase = 0;
+  private hover = 0;
+  private fovBase = 68;
+  private pose: Pose = 'idle';
   private keys = new Set<string>();
-  private pointerDown = false;
+  private drag: { x: number; y: number; moved: number; touch: boolean } | null = null;
+  private locked = false;
+  private hands = new Viewmodel();
+  private rig = new PlayerRig();
+  private bodyScene = new THREE.Scene();
+  private bodyCam = new THREE.PerspectiveCamera(32, 0.8, 0.1, 30);
+  private bodyRect: { x: number; y: number; w: number; h: number } | null = null;
   private implantKey = '';
+  private marker: THREE.Mesh;
+  private colliders: Box[] = [];
 
   private stations: StationRig[] = [];
   private lab!: LabProp;
@@ -115,7 +155,6 @@ export class World {
 
   private clouds: THREE.Group[] = [];
   private stars!: THREE.Points;
-  private sun!: THREE.Mesh;
   private dyson!: THREE.Mesh;
   private orbital = new THREE.Group();
   private sky = new THREE.Color(SKY[0]);
@@ -130,6 +169,13 @@ export class World {
   private cashFloatIn = 0;
   private dummy = new THREE.Object3D();
 
+  // DOM bits the world owns (they need per-frame updates, so Angular stays out of it)
+  private floaters = document.createElement('div');
+  private compass = document.createElement('div');
+  private bodyFrame = document.createElement('div');
+  private poiEls = new Map<string, HTMLElement>();
+  private poiSeen = new Set<string>();
+
   constructor(
     private canvas: HTMLCanvasElement,
     private overlay: HTMLElement,
@@ -141,7 +187,9 @@ export class World {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.scene.background = this.sky;
+    // three passes per frame (world, hands, body-cam), so clearing is done by hand
+    this.renderer.autoClear = false;
+    this.camera.rotation.order = 'YXZ';
 
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb9a6ff, 1.5));
     const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
@@ -163,6 +211,7 @@ export class World {
     this.buildSky();
     this.buildStations();
     this.buildLabels();
+    this.buildOverlay();
 
     this.marker = new THREE.Mesh(
       new THREE.RingGeometry(0.25, 0.4, 20),
@@ -187,8 +236,14 @@ export class World {
 
     this.coffee = coffeeMachine();
     this.coffee.group.position.set(COFFEE_SPOT.x, 0, COFFEE_SPOT.z);
-    this.coffee.group.rotation.y = 0.5;
+    this.coffee.group.rotation.y = 0.9;
     this.scene.add(this.coffee.group);
+    this.colliders.push({
+      minX: COFFEE_SPOT.x - 0.95,
+      maxX: COFFEE_SPOT.x + 0.95,
+      minZ: COFFEE_SPOT.z - 0.95,
+      maxZ: COFFEE_SPOT.z + 0.95,
+    });
 
     this.cat = roombaCat();
     this.cat.group.position.set(6, 0, 4);
@@ -208,7 +263,14 @@ export class World {
     }
     this.scene.add(this.particles);
 
-    this.scene.add(this.rig.root);
+    // the body-cam: the same rig that used to walk around, now on a little turntable
+    this.bodyScene.add(new THREE.HemisphereLight(0xffffff, 0x8a7cff, 1.8));
+    const fill = new THREE.DirectionalLight(0xffffff, 1.8);
+    fill.position.set(2, 4, 5);
+    this.bodyScene.add(fill, this.rig.root);
+    this.bodyCam.position.set(0, 1.9, 7.4);
+    this.bodyCam.lookAt(0, 1.45, 0);
+
     this.lab.setTier(game.tier);
     this.appsSeen = game.apps;
 
@@ -221,28 +283,38 @@ export class World {
   // ---------------------------------------------------------------- construction
 
   private buildSky() {
-    const spots: [number, number, number][] = [
-      [-26, -9, -32],
-      [4, -13, -44],
-      [30, -8, -30],
-      [-34, -5, -6],
-      [34, -6, 2],
-      [-12, -16, -52],
-      [20, -18, -58],
-      [-30, -12, 14],
-      [28, -14, 16],
-    ];
-    for (const [x, y, z] of spots) {
+    // clouds all the way around, above and below the island
+    for (let i = 0; i < 18; i++) {
       const c = cloud();
-      c.position.set(x, y, z);
-      c.scale.setScalar(0.9 + Math.random() * 0.8);
+      c.userData['angle'] = (i / 18) * Math.PI * 2 + Math.random() * 0.25;
+      c.userData['radius'] = 44 + Math.random() * 34;
+      c.position.y = -12 + Math.random() * 34;
+      c.scale.setScalar(1.3 + Math.random() * 1.4);
       this.clouds.push(c);
       this.scene.add(c);
     }
+    // other startups, floating in the distance on their own little rocks
+    const roofs = [0xff8fab, 0x63e6be, 0xffd43b, 0xb197fc, 0x4dd8ff, 0xffa94d];
+    roofs.forEach((color, i) => {
+      const a = (i / roofs.length) * Math.PI * 2 + 0.6;
+      const g = new THREE.Group();
+      const rock = cone(5, 7, mat(0x9c6644), 0, -3.7, 0, 6);
+      rock.rotation.x = Math.PI;
+      g.add(rock, box(8, 0.5, 8, mat(0x8ce99a), 0, 0, 0), box(3, 2, 3, mat(0xf1f3f5), 0, 1.2, 0));
+      g.add(box(3.4, 0.5, 3.4, mat(color), 0, 2.4, 0));
+      g.position.set(
+        Math.cos(a) * (70 + (i % 3) * 14),
+        -6 + (i % 4) * 5,
+        Math.sin(a) * (70 + (i % 3) * 14),
+      );
+      g.traverse((o) => (o.castShadow = o.receiveShadow = false));
+      this.scene.add(g);
+    });
+
     const geo = new THREE.BufferGeometry();
     const pts = new Float32Array(900 * 3);
     for (let i = 0; i < 900; i++) {
-      const v = new THREE.Vector3().randomDirection().multiplyScalar(180 + Math.random() * 60);
+      const v = new THREE.Vector3().randomDirection().multiplyScalar(220 + Math.random() * 60);
       pts.set([v.x, v.y, v.z], i * 3);
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
@@ -258,39 +330,40 @@ export class World {
     );
     this.scene.add(this.stars);
 
-    this.sun = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(7, 2),
+    const sun = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(9, 2),
       new THREE.MeshBasicMaterial({ color: 0xffe066 }),
     );
-    this.sun.position.set(-40, -14, -70);
-    this.scene.add(this.sun);
+    sun.position.set(-46, 34, -90);
+    this.scene.add(sun);
     this.dyson = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(9.5, 1),
+      new THREE.IcosahedronGeometry(12.5, 1),
       new THREE.MeshBasicMaterial({ color: 0x4dd8ff, wireframe: true }),
     );
-    this.dyson.position.copy(this.sun.position);
+    this.dyson.position.copy(sun.position);
     this.dyson.visible = false;
     this.scene.add(this.dyson);
 
-    // a ring of orbiting server boxes around the whole island
-    const ring = torus(31, 0.12, new THREE.MeshBasicMaterial({ color: 0xb197fc }));
+    // a ring of server satellites orbiting the whole office
+    const ring = torus(40, 0.14, new THREE.MeshBasicMaterial({ color: 0xb197fc }));
     ring.rotation.x = Math.PI / 2;
     ring.castShadow = false;
     this.orbital.add(ring);
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
       const sat = new THREE.Group();
       sat.add(
-        box(1.4, 0.9, 0.9, mat(0x343a55)),
-        box(2.8, 0.06, 0.7, glow(0x4dd8ff, 0.8)),
-        ball(0.14, glow(0x69db7c, 2), 0, 0.5, 0, 0),
+        box(1.6, 1, 1, mat(0x343a55)),
+        box(3.4, 0.06, 0.8, glow(0x4dd8ff, 0.8)),
+        ball(0.16, glow(0x69db7c, 2), 0, 0.55, 0, 0),
       );
-      sat.position.set(Math.cos(a) * 31, 0, Math.sin(a) * 31);
+      sat.traverse((o) => (o.castShadow = false));
+      sat.position.set(Math.cos(a) * 40, 0, Math.sin(a) * 40);
       sat.rotation.y = -a;
       this.orbital.add(sat);
     }
-    this.orbital.position.set(0, -7, -2);
-    this.orbital.rotation.z = 0.12;
+    this.orbital.position.set(0, 9, -2);
+    this.orbital.rotation.z = 0.24;
     this.orbital.visible = false;
     this.scene.add(this.orbital);
   }
@@ -302,17 +375,31 @@ export class World {
       lab: modelLab,
       ship: shipPad,
     };
+    const footprints: Record<StationId, [number, number, number]> = {
+      // half-width, depth behind, depth in front
+      code: [1.75, 0.9, 0.85],
+      test: [1.75, 0.9, 0.85],
+      lab: [1.6, 1.6, 1.6],
+      ship: [2.0, 2.0, 2.2],
+    };
     for (const def of STATIONS) {
       const prop = makers[def.id]();
       prop.group.position.set(def.x, 0, def.z);
       this.scene.add(prop.group);
       if (def.id === 'lab') this.lab = prop as LabProp;
+      const [hw, back, front] = footprints[def.id];
+      this.colliders.push({
+        minX: def.x - hw,
+        maxX: def.x + hw,
+        minZ: def.z - back,
+        maxZ: def.z + front,
+      });
 
       const sign = label(def.label, SIGN_COLORS[def.id], '#1b1b2f', 1.15);
       sign.sprite.position.set(def.x, def.id === 'ship' ? 5.0 : 4.3, def.z);
       this.scene.add(sign.sprite);
 
-      const spot = new THREE.Vector3(def.x, 0, def.z + SPOT_OFFSET);
+      const spot = new THREE.Vector3(def.x, 0, def.z + def.spot);
       const ringMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
@@ -324,10 +411,10 @@ export class World {
       this.scene.add(ring);
 
       const hit = new THREE.Mesh(
-        new THREE.BoxGeometry(4, 4.5, 4.4),
+        new THREE.BoxGeometry(4, 4.5, 3.6),
         new THREE.MeshBasicMaterial({ visible: false }),
       );
-      hit.position.set(def.x, 2.2, def.z + 0.7);
+      hit.position.set(def.x, 2.2, def.z + 0.4);
       this.scene.add(hit);
 
       const rigEntry: StationRig = { def, prop, spot, ring, ringMat, sign, hit };
@@ -357,15 +444,27 @@ export class World {
     };
   }
 
+  private buildOverlay() {
+    const vision = document.createElement('div');
+    vision.className = 'vision';
+    const crosshair = document.createElement('div');
+    crosshair.className = 'crosshair';
+    this.compass.className = 'compass';
+    this.bodyFrame.className = 'bodycam';
+    this.bodyFrame.innerHTML = '<span>BODY CAM</span>';
+    this.floaters.className = 'floaters';
+    this.overlay.append(vision, crosshair, this.compass, this.bodyFrame, this.floaters);
+  }
+
   private botHome(kind: BotKind, i: number, out: THREE.Vector3) {
     if (kind === 'coder') out.set(-13 + (i % 4) * 1.3, 0, 0.6 + Math.floor(i / 4) * 1.4);
     else if (kind === 'tester') out.set(-5.6 + (i % 4) * 1.3, 0, -2.2 + Math.floor(i / 4) * 1.3);
     else {
       const a = (i / MAX_BOTS_SHOWN) * Math.PI * 2 + this.t * 0.45;
-      const r = 2.7 + (i % 2) * 0.9;
+      const r = 2.9 + (i % 2) * 0.9;
       out.set(
         10 + Math.cos(a) * r,
-        3.3 + (i % 3) * 0.55 + Math.sin(this.t * 2 + i) * 0.2,
+        3.6 + (i % 3) * 0.55 + Math.sin(this.t * 2 + i) * 0.2,
         -3 + Math.sin(a) * r,
       );
     }
@@ -375,9 +474,9 @@ export class World {
   // ---------------------------------------------------------------- input
 
   private bindInput() {
-    const on = <K extends keyof WindowEventMap>(
+    const on = <K extends keyof DocumentEventMap>(
       type: K,
-      fn: (e: WindowEventMap[K]) => void,
+      fn: (e: DocumentEventMap[K]) => void,
       target: EventTarget = window,
     ) => {
       target.addEventListener(type, fn as EventListener);
@@ -394,13 +493,17 @@ export class World {
       'ArrowRight',
     ]);
     on('keydown', (e) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       if (moveKeys.has(e.code)) {
         this.keys.add(e.code);
         e.preventDefault();
       } else if (e.code === 'Space') {
         e.preventDefault();
         if (!e.repeat) this.tap();
+      } else if (e.code === 'KeyM' && !e.repeat) {
+        this.toggleMouseLook();
+      } else if (e.code === 'Tab' && this.locked) {
+        e.preventDefault();
+        document.exitPointerLock();
       } else if (e.code.startsWith('Digit')) {
         const st = STATIONS[Number(e.code.slice(5)) - 1];
         if (st) this.goTo(st.id);
@@ -408,61 +511,127 @@ export class World {
     });
     on('keyup', (e) => this.keys.delete(e.code));
     on('blur', () => this.keys.clear());
+    on(
+      'pointerlockchange',
+      () => {
+        this.locked = document.pointerLockElement === this.canvas;
+        this.overlay.dataset['locked'] = String(this.locked);
+        this.hooks.onRefresh();
+      },
+      document,
+    );
 
     on(
       'pointerdown',
       (e) => {
         if (e.button !== 0) return;
-        this.pointerDown = true;
-        this.pointerAt(e, true);
+        if (this.locked) {
+          // crosshair click: use whatever you are looking at
+          this.clickAt(0, 0);
+          return;
+        }
+        this.drag = { x: e.clientX, y: e.clientY, moved: 0, touch: e.pointerType === 'touch' };
+        this.canvas.setPointerCapture(e.pointerId);
       },
       this.canvas,
     );
     on(
       'pointermove',
       (e) => {
-        if (this.pointerDown) this.pointerAt(e, false);
+        if (this.locked) {
+          this.look(-e.movementX * LOCKED_LOOK, -e.movementY * LOCKED_LOOK);
+        } else if (this.drag) {
+          const dx = e.clientX - this.drag.x;
+          const dy = e.clientY - this.drag.y;
+          this.drag.x = e.clientX;
+          this.drag.y = e.clientY;
+          this.drag.moved += Math.abs(dx) + Math.abs(dy);
+          // a mouse turns your head; a finger grabs the world and drags it
+          const dir = this.drag.touch ? 1 : -1;
+          if (this.drag.moved > 6) this.look(dir * dx * DRAG_LOOK, dir * dy * DRAG_LOOK);
+        }
       },
       this.canvas,
     );
-    on('pointerup', () => (this.pointerDown = false));
+    on(
+      'pointerup',
+      (e) => {
+        const drag = this.drag;
+        this.drag = null;
+        if (!drag || drag.moved > 6) return;
+        const r = this.canvas.getBoundingClientRect();
+        this.clickAt(
+          ((e.clientX - r.left) / r.width) * 2 - 1,
+          -((e.clientY - r.top) / r.height) * 2 + 1,
+        );
+      },
+      this.canvas,
+    );
+    on('pointercancel', () => (this.drag = null), this.canvas);
   }
 
-  private pointerAt(e: PointerEvent, isDown: boolean) {
-    const r = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-      ((e.clientX - r.left) / r.width) * 2 - 1,
-      -((e.clientY - r.top) / r.height) * 2 + 1,
-    );
-    this.raycaster.setFromCamera(ndc, this.camera);
-    if (isDown) {
-      const hits = this.raycaster.intersectObjects(this.stations.map((s) => s.hit));
-      if (hits.length) {
-        const st = this.stations.find((s) => s.hit === hits[0].object)!;
-        if (this.game.station === st.def.id) this.tap();
-        else this.goTo(st.def.id);
-        return;
-      }
+  /** The player moved their own head: stop steering it for them. */
+  private look(dYaw: number, dPitch: number) {
+    this.yaw = wrapAngle(this.yaw + dYaw);
+    this.pitch = clamp(this.pitch + dPitch, -MAX_PITCH, MAX_PITCH);
+    this.steer = false;
+    this.lookAssist = null;
+  }
+
+  /** A click at normalized screen coords: stations are walked to (or mashed), floor is walked on. */
+  private clickAt(nx: number, ny: number) {
+    this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    const hits = this.raycaster.intersectObjects(this.stations.map((s) => s.hit));
+    if (hits.length) {
+      const st = this.stations.find((s) => s.hit === hits[0].object)!;
+      if (this.game.station === st.def.id) this.tap();
+      else this.goTo(st.def.id);
+      return;
+    }
+    if (this.game.station && this.locked) {
+      this.tap();
+      return;
     }
     const ground = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ground)) {
+      if (ground.distanceTo(this.pos) > 60) return;
       ground.x = clamp(ground.x, -BOUNDS.x, BOUNDS.x);
       ground.z = clamp(ground.z, BOUNDS.zMin, BOUNDS.zMax);
-      this.target = ground;
+      this.walkTo(ground, null);
     }
   }
 
-  /** Walk to a station (HUD buttons and number keys use this). */
+  private walkTo(point: THREE.Vector3, station: StationRig | null) {
+    this.target = point;
+    this.targetStation = station;
+    this.steer = true;
+    this.lookAssist = null;
+    this.stuckFor = 0;
+  }
+
+  /** Auto-walk to a station (HUD chips, number keys and clicks use this). */
   goTo(id: StationId) {
-    this.target = this.stations.find((s) => s.def.id === id)!.spot.clone();
+    const st = this.stations.find((s) => s.def.id === id)!;
+    this.walkTo(st.spot.clone(), st);
   }
 
   /** One mash of the keyboard. */
   tap() {
     if (this.game.tap()) {
+      this.hands.mash();
       this.rig.squash();
       this.sfx.clack();
     }
+  }
+
+  get mouseLook() {
+    return this.locked;
+  }
+
+  /** Classic FPS mouse-look. Esc (or Tab) gives the cursor back so you can use the shop. */
+  toggleMouseLook() {
+    if (this.locked) document.exitPointerLock();
+    else void this.canvas.requestPointerLock();
   }
 
   // ---------------------------------------------------------------- loop
@@ -479,9 +648,34 @@ export class World {
         dt = 0.016;
       }
       this.update(dt);
-      this.renderer.render(this.scene, this.camera);
+      this.render();
     };
     this.raf = requestAnimationFrame(frame);
+  }
+
+  private render() {
+    const r = this.renderer;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    r.setScissorTest(false);
+    r.setViewport(0, 0, w, h);
+    r.setClearColor(this.sky);
+    r.clear();
+    r.render(this.scene, this.camera);
+    // hands go on top of everything, so they get a fresh depth buffer
+    r.clearDepth();
+    r.render(this.hands.scene, this.hands.camera);
+
+    const b = this.bodyRect;
+    if (b) {
+      r.setScissorTest(true);
+      r.setScissor(b.x, b.y, b.w, b.h);
+      r.setViewport(b.x, b.y, b.w, b.h);
+      r.setClearColor(0x2b2f4a);
+      r.clear();
+      r.render(this.bodyScene, this.bodyCam);
+      r.setScissorTest(false);
+    }
   }
 
   /** Runs the economy without rendering (background tab, or time away between sessions). */
@@ -507,6 +701,7 @@ export class World {
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
     for (const d of this.disposers) d();
+    if (this.locked) document.exitPointerLock();
     this.renderer.dispose();
   }
 
@@ -516,23 +711,50 @@ export class World {
     const h = el.clientHeight || 1;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // tall screens get a wider lens so you can still see what is next to you
+    this.fovBase = w / h < 1 ? 82 : 68;
     this.camera.updateProjectionMatrix();
+    this.measureBodyCam();
+  }
+
+  private measureBodyCam() {
+    const frame = this.bodyFrame.getBoundingClientRect();
+    const canvas = this.canvas.getBoundingClientRect();
+    this.bodyRect =
+      frame.width < 20
+        ? null
+        : {
+            x: frame.left - canvas.left,
+            y: canvas.bottom - frame.bottom,
+            w: frame.width,
+            h: frame.height,
+          };
+    if (this.bodyRect) {
+      this.bodyCam.aspect = frame.width / frame.height;
+      this.bodyCam.updateProjectionMatrix();
+    }
   }
 
   private update(dt: number) {
     const g = this.game;
     this.t += dt;
-    const pose = this.updatePlayer(dt);
+    this.pose = this.updatePlayer(dt);
     g.tick(dt);
     this.handleEvents();
 
-    this.rig.update(dt, pose, g.caffeine > 0 ? 1 : 0);
     const key = Object.values(g.implants).join();
     if (key !== this.implantKey) {
-      if (this.implantKey) this.burst(this.pos.x, 1.4, this.pos.z, 30);
+      if (this.implantKey) this.burstAhead(30);
       this.implantKey = key;
       this.rig.setImplants(g.implants);
+      this.hands.setFingers(g.implants.fingers);
+      this.overlay.dataset['eyes'] = String(g.implants.eyes);
     }
+    const buzz = g.caffeine > 0 ? 1 : 0;
+    this.overlay.dataset['caffeine'] = String(buzz);
+    this.hands.update(dt, this.pose, this.camera.aspect, buzz);
+    this.rig.update(dt, this.pose, buzz);
+    this.rig.root.rotation.y = Math.sin(this.t * 0.6) * 0.7;
 
     this.updateStations(dt);
     this.updateBots(dt);
@@ -540,10 +762,12 @@ export class World {
     this.updateSky(dt);
     this.updateParticles(dt);
     this.updateCamera(dt);
+    this.updateCompass();
 
     this.refreshIn -= dt;
     if (this.refreshIn <= 0) {
       this.refreshIn = 0.12;
+      this.measureBodyCam();
       this.hooks.onRefresh();
     }
   }
@@ -552,21 +776,28 @@ export class World {
     const g = this.game;
     const speed = BASE_WALK_SPEED * g.walkMult;
     const k = this.keys;
-    let mx =
-      (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) -
-      (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    let mz =
-      (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0);
-    let moving = false;
+    const fwd =
+      (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    const strafe = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+    const turn = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
+    if (turn) this.look(turn * TURN_SPEED * dt, 0);
+
     const before = this.pos.clone();
-    if (mx || mz) {
+    let moving = false;
+    if (fwd || strafe) {
+      // forward is where the head points; strafing is at right angles to that
+      const sin = Math.sin(this.yaw);
+      const cos = Math.cos(this.yaw);
+      let mx = -sin * fwd + cos * strafe;
+      let mz = -cos * fwd - sin * strafe;
       const len = Math.hypot(mx, mz);
       mx /= len;
       mz /= len;
       this.pos.x += mx * speed * dt;
       this.pos.z += mz * speed * dt;
-      this.facing = Math.atan2(mx, mz);
       this.target = null;
+      this.targetStation = null;
+      this.lookAssist = null;
       moving = true;
     } else if (this.target) {
       const dx = this.target.x - this.pos.x;
@@ -574,19 +805,34 @@ export class World {
       const len = Math.hypot(dx, dz);
       if (len <= speed * dt) {
         this.pos.copy(this.target);
-        this.target = null;
+        this.arrive();
       } else {
         this.pos.x += (dx / len) * speed * dt;
         this.pos.z += (dz / len) * speed * dt;
-        this.facing = Math.atan2(dx, dz);
         moving = true;
+        if (this.steer && len > 0.6) {
+          this.yaw = wrapAngle(
+            this.yaw + wrapAngle(Math.atan2(-dx, -dz) - this.yaw) * (1 - Math.exp(-7 * dt)),
+          );
+          this.pitch = damp(this.pitch, -0.05, 4, dt);
+        }
       }
     }
+    this.collide();
     this.pos.x = clamp(this.pos.x, -BOUNDS.x, BOUNDS.x);
     this.pos.z = clamp(this.pos.z, BOUNDS.zMin, BOUNDS.zMax);
-    g.walked(before.distanceTo(this.pos));
+    const moved = before.distanceTo(this.pos);
+    g.walked(moved);
+    this.bobPhase += moved * 1.9;
+    this.walkBlend = damp(this.walkBlend, moving ? 1 : 0, 10, dt);
 
-    this.marker.visible = !!this.target;
+    // walking into a desk forever is not a plan
+    if (this.target && moved < speed * dt * 0.25) {
+      this.stuckFor += dt;
+      if (this.stuckFor > 0.7) this.target = null;
+    } else this.stuckFor = 0;
+
+    this.marker.visible = !!this.target && !this.targetStation;
     if (this.target) {
       this.marker.position.set(this.target.x, 0.03, this.target.z);
       this.marker.scale.setScalar(1 + Math.sin(this.t * 10) * 0.15);
@@ -595,18 +841,53 @@ export class World {
     let at: StationRig | null = null;
     if (!moving) at = this.stations.find((s) => s.spot.distanceTo(this.pos) < 1.2) ?? null;
     if (at) {
-      // settle onto the spot and face the station
-      this.pos.x = damp(this.pos.x, at.spot.x, 12, dt);
-      this.pos.z = damp(this.pos.z, at.spot.z, 12, dt);
-      this.facing = Math.PI;
+      this.pos.x = damp(this.pos.x, at.spot.x, 10, dt);
+      this.pos.z = damp(this.pos.z, at.spot.z, 10, dt);
     }
     g.station = at?.def.id ?? null;
 
-    this.rig.root.position.copy(this.pos);
-    let diff = this.facing - this.rig.root.rotation.y;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    this.rig.root.rotation.y += diff * (1 - Math.exp(-14 * dt));
+    if (this.lookAssist) {
+      const a = this.lookAssist;
+      a.left -= dt;
+      this.yaw = wrapAngle(this.yaw + wrapAngle(a.yaw - this.yaw) * (1 - Math.exp(-9 * dt)));
+      this.pitch = damp(this.pitch, a.pitch, 9, dt);
+      if (a.left <= 0) this.lookAssist = null;
+    }
     return moving ? 'walk' : at ? 'work' : 'idle';
+  }
+
+  private arrive() {
+    const st = this.targetStation;
+    this.target = null;
+    this.targetStation = null;
+    if (st && this.steer) {
+      // turn to face the thing you came here to use
+      const pitch = st.def.id === 'ship' ? -0.02 : st.def.id === 'lab' ? 0.02 : -0.1;
+      this.lookAssist = {
+        yaw: Math.atan2(-(st.def.x - this.pos.x), -(st.def.z - this.pos.z)),
+        pitch,
+        left: 0.8,
+      };
+    }
+  }
+
+  /** Push the player back out of anything solid. */
+  private collide() {
+    const p = this.pos;
+    const r = PLAYER_RADIUS;
+    for (const c of this.colliders) {
+      if (p.x <= c.minX - r || p.x >= c.maxX + r || p.z <= c.minZ - r || p.z >= c.maxZ + r)
+        continue;
+      const left = p.x - (c.minX - r);
+      const right = c.maxX + r - p.x;
+      const back = p.z - (c.minZ - r);
+      const front = c.maxZ + r - p.z;
+      const min = Math.min(left, right, back, front);
+      if (min === left) p.x = c.minX - r;
+      else if (min === right) p.x = c.maxX + r;
+      else if (min === back) p.z = c.minZ - r;
+      else p.z = c.maxZ + r;
+    }
   }
 
   private handleEvents() {
@@ -618,33 +899,33 @@ export class World {
           break;
         case 'fixed':
           this.sfx.fixed();
-          this.floater('🧯 FIXED! +$' + fmt(e.reward), this.pos.x, 3, this.pos.z, 'good');
-          this.burst(this.pos.x, 2, this.pos.z, 24);
+          this.hudFloater('🧯 FIXED! +$' + fmt(e.reward), 'good');
+          this.burstAhead(24);
           break;
         case 'vc':
           this.sfx.cash();
-          this.floater('💰 +$' + fmt(e.amount), this.pos.x, 3.2, this.pos.z, 'big');
-          this.burst(this.pos.x, 2, this.pos.z, 40);
+          this.hudFloater('💰 +$' + fmt(e.amount), 'big');
+          this.burstAhead(40);
           break;
         case 'vc-spawn':
           this.sfx.ding();
           break;
         case 'coffee':
           this.sfx.fixed();
-          this.floater('☕ CAFFEINATED!', this.pos.x, 3.2, this.pos.z, 'big');
+          this.hudFloater('☕ CAFFEINATED!', 'big');
           break;
         case 'tier': {
           this.lab.setTier(e.tier);
           this.sfx.fanfare();
           const lab = this.lab.group.position;
           this.burst(lab.x, 3, lab.z, 80);
-          this.floater('🧠 ' + MODELS[e.tier].name + '!', lab.x, 5, lab.z, 'big');
+          this.hudFloater('🧠 ' + MODELS[e.tier].name + '!', 'big');
           break;
         }
         case 'achievement': {
           this.sfx.fixed();
           const a = ACHIEVEMENTS.find((x) => x.id === e.id);
-          if (a) this.floater('🏆 ' + a.name, this.pos.x, 3.6, this.pos.z, 'good');
+          if (a) this.hudFloater('🏆 ' + a.name, 'good');
           break;
         }
         case 'buy':
@@ -781,10 +1062,11 @@ export class World {
     // coffee
     this.coffee.setReady(g.coffeeReady);
     this.coffee.update(dt, this.t, 1);
-    if (g.coffeeReady && Math.hypot(COFFEE_SPOT.x - this.pos.x, COFFEE_SPOT.z - this.pos.z) < 2.1)
+    if (g.coffeeReady && Math.hypot(COFFEE_SPOT.x - this.pos.x, COFFEE_SPOT.z - this.pos.z) < 2.3) {
       g.drinkCoffee();
+    }
 
-    // brain aura ring under the player
+    // brain aura ring on the floor around your feet
     const aura = g.implants.brain > 0;
     this.auraRing.visible = aura;
     if (aura) {
@@ -812,13 +1094,7 @@ export class World {
       this.catHop = 1;
       g.boopCat();
       this.sfx.ding();
-      this.floater(
-        '🐈 ' + MEOWS[Math.floor(Math.random() * MEOWS.length)],
-        cat.x,
-        1.6,
-        cat.z,
-        'plain',
-      );
+      this.hudFloater('🐈 ' + MEOWS[Math.floor(Math.random() * MEOWS.length)], 'plain');
     }
     this.cat.update(dt, this.t, this.catHop);
   }
@@ -830,12 +1106,14 @@ export class World {
     const starMat = this.stars.material as THREE.PointsMaterial;
     starMat.opacity = damp(starMat.opacity, night, 1, dt);
     for (const c of this.clouds) {
-      c.position.x += dt * 0.5;
-      if (c.position.x > 48) c.position.x = -48;
-      (c.userData['mat'] as THREE.Material).opacity = 1 - night * 0.85;
+      const a = (c.userData['angle'] += dt * 0.012);
+      const r = c.userData['radius'] as number;
+      c.position.x = Math.cos(a) * r;
+      c.position.z = Math.sin(a) * r - 2;
+      (c.userData['mat'] as THREE.Material).opacity = 1 - night * 0.8;
     }
     this.orbital.visible = g.owned.has('orbital');
-    this.orbital.rotation.y += dt * 0.06;
+    this.orbital.rotation.y += dt * 0.07;
     this.dyson.visible = g.owned.has('dyson');
     this.dyson.rotation.y += dt * 0.2;
     this.dyson.rotation.x += dt * 0.07;
@@ -871,6 +1149,16 @@ export class World {
     }
   }
 
+  /** Confetti right in front of your face. */
+  private burstAhead(n: number) {
+    this.burst(
+      this.pos.x - Math.sin(this.yaw) * 2.6,
+      1.2,
+      this.pos.z - Math.cos(this.yaw) * 2.6,
+      n,
+    );
+  }
+
   private updateParticles(dt: number) {
     const g = this.game;
     // a stream of freshly shipped apps leaving the launch pad
@@ -896,7 +1184,7 @@ export class World {
       const shipped = g.apps - this.appsSeen;
       this.appsSeen = g.apps;
       if (shipped >= 0.5) {
-        this.floater('+$' + fmt(shipped * g.appValue), 10, 4.2, -3, 'cash');
+        this.worldFloater('+$' + fmt(shipped * g.appValue), 10, 4.2, -3, 'cash');
         if (g.station === 'ship') this.sfx.ship();
       }
     }
@@ -919,42 +1207,100 @@ export class World {
     this.particles.instanceMatrix.needsUpdate = true;
   }
 
-  /** A bit of text that floats up from a point in the world and fades. */
-  private floater(
-    text: string,
-    x: number,
-    y: number,
-    z: number,
-    kind: 'cash' | 'good' | 'big' | 'plain',
-  ) {
-    if (document.hidden || this.overlay.childElementCount > 14) return;
-    const v = new THREE.Vector3(x, y, z).project(this.camera);
+  private addFloater(text: string, left: number, top: number, kind: string) {
+    if (document.hidden || this.floaters.childElementCount > 12) return;
     const el = document.createElement('div');
     el.className = 'floater ' + kind;
     el.textContent = text;
-    const w = this.canvas.clientWidth;
-    const h = this.canvas.clientHeight;
-    // keep the text on screen even when its source is near (or past) an edge
-    el.style.left =
-      clamp(((v.x + 1) / 2) * w, Math.min(130, w / 2), Math.max(w - 130, w / 2)) + 'px';
-    el.style.top = clamp(((1 - v.y) / 2) * h, 90, h - 60) + 'px';
+    el.style.left = left + 'px';
+    el.style.top = top + 'px';
     el.addEventListener('animationend', () => el.remove());
-    this.overlay.appendChild(el);
+    this.floaters.appendChild(el);
   }
 
+  /** Text that floats up from a point in the world, if you happen to be looking that way. */
+  private worldFloater(text: string, x: number, y: number, z: number, kind: string) {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    this.addFloater(text, ((v.x + 1) / 2) * w, clamp(((1 - v.y) / 2) * h, 90, h - 60), kind);
+  }
+
+  /** Text about something that happened to you: floats up in the middle of your view. */
+  private hudFloater(text: string, kind: string) {
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    const stack = this.floaters.childElementCount;
+    this.addFloater(text, w / 2, h * 0.46 - (stack % 4) * 34, kind);
+  }
+
+  // ---------------------------------------------------------------- eyes
+
   private updateCamera(dt: number) {
+    const g = this.game;
     const cam = this.camera;
-    // pull back on tall screens so the action still fits, and follow the player more closely
-    const fit = clamp(1.8 / cam.aspect, 1.05, 1.5);
-    const dist = CAM_OFFSET.length() * fit;
-    const halfWidth = dist * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect;
-    const follow = clamp((17 - halfWidth) / 14, 0.12, 1);
-    const fx = this.pos.x * follow;
-    const fz = -1.4 + this.pos.z * 0.2;
-    const lambda = 4;
-    cam.position.x = damp(cam.position.x, fx + CAM_OFFSET.x * fit, lambda, dt);
-    cam.position.y = damp(cam.position.y, CAM_OFFSET.y * fit, lambda, dt);
-    cam.position.z = damp(cam.position.z, fz + CAM_OFFSET.z * fit, lambda, dt);
-    cam.lookAt(cam.position.x, 0, cam.position.z - CAM_OFFSET.z * fit);
+    const legs = g.implants.legs;
+    const buzz = g.caffeine > 0;
+    // feet bob, wheels glide, hover-hips float
+    const hovering = legs >= 4;
+    this.hover = damp(this.hover, hovering ? 0.38 : 0, 4, dt);
+    const bobAmount = legs >= 3 ? 0 : this.walkBlend;
+    const bobY =
+      Math.sin(this.bobPhase * 2) * 0.05 * bobAmount + (hovering ? Math.sin(this.t * 2) * 0.04 : 0);
+    const roll =
+      Math.sin(this.bobPhase) * 0.012 * bobAmount + (buzz ? Math.sin(this.t * 41) * 0.006 : 0);
+    cam.position.set(
+      this.pos.x + (buzz ? Math.sin(this.t * 53) * 0.012 : 0),
+      EYE_HEIGHT + this.hover + bobY,
+      this.pos.z,
+    );
+    cam.rotation.set(this.pitch, this.yaw, roll);
+
+    // going fast (or being over-caffeinated) stretches the view
+    const speedy = this.walkBlend * clamp((g.walkMult - 1) * 5, 0, 14);
+    const fov = this.fovBase + speedy + (buzz ? 5 : 0);
+    if (Math.abs(cam.fov - fov) > 0.05) {
+      cam.fov = damp(cam.fov, fov, 6, dt);
+      cam.updateProjectionMatrix();
+    }
+  }
+
+  /** Where one thing is relative to where you are looking, as a blip on the compass strip. */
+  private blip(key: string, text: string, x: number, z: number, cls = '') {
+    let el = this.poiEls.get(key);
+    if (!el) {
+      el = document.createElement('span');
+      this.compass.appendChild(el);
+      this.poiEls.set(key, el);
+    }
+    const rel = wrapAngle(Math.atan2(x - this.pos.x, -(z - this.pos.z)) + this.yaw);
+    const n = clamp(rel / COMPASS_SPAN, -1, 1);
+    if (el.textContent !== text) el.textContent = text;
+    const className = 'blip ' + cls + (Math.abs(n) >= 1 ? ' off' : '');
+    if (el.className !== className) el.className = className;
+    el.style.left = 50 + n * 46 + '%';
+    this.poiSeen.add(key);
+  }
+
+  private updateCompass() {
+    const g = this.game;
+    for (const s of this.stations) {
+      const id = s.def.id;
+      const fire = g.incident?.stage === id;
+      const busy = id === 'lab' ? g.training !== null : g.bottleneck === id;
+      this.blip(
+        id,
+        fire ? '🔥' : STATION_EMOJI[id],
+        s.def.x,
+        s.def.z,
+        fire ? 'alarm' : busy ? 'busy' : '',
+      );
+    }
+    if (g.vc) this.blip('vc', '💰', g.vc.x, g.vc.z, 'alarm');
+    if (g.coffeeReady) this.blip('coffee', '☕', COFFEE_SPOT.x, COFFEE_SPOT.z, 'small');
+    this.blip('cat', '🐈', this.cat.group.position.x, this.cat.group.position.z, 'small');
+    for (const [key, el] of this.poiEls) el.style.display = this.poiSeen.has(key) ? '' : 'none';
+    this.poiSeen.clear();
   }
 }

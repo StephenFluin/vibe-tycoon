@@ -79,6 +79,14 @@ const MAX_AWAY_SECONDS = 3600;
             <button class="tool" (click)="showTrophies.set(true)" title="Trophies">
               🏆 {{ game.achieved.size }}/{{ achievements.length }}
             </button>
+            <button
+              class="tool"
+              [class.on]="mouseLook()"
+              (click)="toggleMouseLook()"
+              title="Mouse look (M)"
+            >
+              🖱️ <kbd>M</kbd>
+            </button>
             <button class="tool" (click)="toggleMute()" title="Sound">
               {{ muted() ? '🔇' : '🔊' }}
             </button>
@@ -322,7 +330,8 @@ const MAX_AWAY_SECONDS = 3600;
           }
         </section>
         <footer>
-          Auto-saves. WASD / arrows / click to move · 1-4 jump to a station · space to mash.
+          Auto-saves. WASD walk · drag or ←/→ to look · M mouse-look (Esc for the cursor) · 1-4
+          auto-walk · space to mash.
         </footer>
       </aside>
 
@@ -344,8 +353,9 @@ const MAX_AWAY_SECONDS = 3600;
               and scale up until you are shipping <b>millions of apps per minute</b>.
             </p>
             <p class="keys">
-              <kbd>WASD</kbd> / <kbd>arrows</kbd> / click to walk · <kbd>space</kbd> or tap to work
-              harder · <kbd>1</kbd>-<kbd>4</kbd> jump to a station
+              <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · drag the view (or <kbd>←</kbd>
+              <kbd>→</kbd>) to look around · <kbd>M</kbd> for mouse-look · <kbd>1</kbd>-<kbd>4</kbd>
+              or click a station to auto-walk there · <kbd>space</kbd> to work harder
             </p>
             <button class="go" (click)="showIntro.set(false)">Let's vibe ➜</button>
           </div>
@@ -604,10 +614,21 @@ export class App implements OnDestroy {
         return g.builds >= 1
           ? '👉 All tested. Walk to SHIP!'
           : '👉 Nothing to test. Go CODE first.';
-      if (!g.station) return '👉 Step 1: walk to CODE (WASD, arrows, or click it).';
+      if (!g.station)
+        return '👉 Step 1: walk up to the CODE desk (press 1, click it, or use WASD).';
     }
     if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
+    if (this.mouseLook())
+      return '🖱️ Mouse-look on. Press Esc or Tab to get your cursor back for the shop.';
     return '🚶 Walk to a station to work there — or stand by your slowest bots to boost them.';
+  }
+
+  protected mouseLook(): boolean {
+    return this.world?.mouseLook ?? false;
+  }
+
+  protected toggleMouseLook() {
+    this.world?.toggleMouseLook();
   }
 
   protected toggleMute() {

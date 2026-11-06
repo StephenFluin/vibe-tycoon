@@ -9,6 +9,7 @@ import {
   Stage,
   StationId,
   UPGRADES,
+  VENUES,
 } from '../src/app/game/content';
 import { Game } from '../src/app/game/game';
 import { fmt, fmtTime } from '../src/app/game/format';
@@ -34,6 +35,7 @@ function play(style: Style, seed: number, verbose: boolean) {
   const STEP = 0.25;
   let at: StationId = 'code';
   let walking = 0;
+  let dwell = 0;
   let nextShop = 0;
   let nextThink = 0;
   let nextMinute = 60;
@@ -43,27 +45,59 @@ function play(style: Style, seed: number, verbose: boolean) {
   // how often the player looks at the shop / reconsiders where to stand
   const shopEvery = style === 'idle' ? 12 : style === 'casual' ? 4 : 1.5;
   const thinkEvery = style === 'idle' ? 30 : style === 'casual' ? 8 : 3;
+  // a real person dawdles and misjudges; the idle player also wanders off between trips
+  const slack = style === 'idle' ? 3 : style === 'casual' ? 0.8 : 0.2;
 
   const goTo = (s: StationId) => {
     if (s === at) return;
-    walking = dist(at, s) / (BASE_WALK_SPEED * g.walkMult);
+    walking = dist(at, s) / (BASE_WALK_SPEED * g.walkMult) + slack;
     at = s;
+    dwell = 0;
+  };
+
+  const botCap = (s: Stage) => g.counts[PROD[s]] * g.perBot(PROD[s]);
+  const worstBotStage = () => {
+    let worst: Stage = 'code';
+    for (const s of STAGES) if (botCap(s) < botCap(worst)) worst = s;
+    return worst;
+  };
+
+  /** Before the network upgrades: haul laptops around the loop CODE → TEST → SHIP. */
+  const courier = (): StationId => {
+    const free = g.laptopCap - g.laptopLoad;
+    const full = free < g.laptopCap * 0.05;
+    if (at === 'code') {
+      if (g.wifi) return g.counts.coder > 0 || dwell > 6 ? 'test' : 'code';
+      // fill up by hand for a few seconds, but do not stand here all day
+      if (full || (g.laptop.code > 0 && dwell > 6)) return 'test';
+      return 'code';
+    }
+    if (at === 'test') {
+      const handTesting = g.counts.tester === 0 && g.inbox > 0.01;
+      if (handTesting && !full) return 'test';
+      if (g.laptop.builds > 0) return 'ship';
+      if (g.conveyor) return g.wifi ? 'test' : 'code';
+      // nothing tested yet: give the gremlins a moment, otherwise go get more code
+      if (g.counts.tester > 0 && g.inbox > 0 && dwell < 2.5) return 'test';
+      return g.wifi ? (dwell < 4 ? 'test' : 'ship') : 'code';
+    }
+    if (at === 'ship') {
+      if (g.counts.drone === 0 && g.dock > 0.01) return 'ship';
+      if (g.wifi) return g.counts.coder > 0 ? 'test' : 'code';
+      return 'code';
+    }
+    return 'code';
   };
 
   const chooseStation = (): StationId => {
     if (style !== 'idle' && g.incident) return g.incident.stage;
     if (style !== 'idle' && g.training !== null) return 'lab';
-    const botCap = (s: Stage) => g.counts[PROD[s]] * g.perBot(PROD[s]);
+    if (!g.wifi || !g.conveyor) return at === 'lab' ? 'code' : courier();
     const handsMatter = STAGES.some((s) => botCap(s) < g.manualRate * MANUAL_FACTOR[s] * 1.5);
-    if (!handsMatter) {
-      // park at the slowest bot stage
-      let worst: Stage = 'code';
-      for (const s of STAGES) if (botCap(s) < botCap(worst)) worst = s;
-      return worst;
-    }
+    if (!handsMatter) return worstBotStage();
     // hands-on loop: drain whatever has piled up downstream, otherwise write more code
-    const shipBacklog = g.builds / (g.manualRate * MANUAL_FACTOR.ship);
-    const testBacklog = g.code / (g.manualRate * MANUAL_FACTOR.test);
+    const shipBacklog = g.dock / (g.manualRate * MANUAL_FACTOR.ship);
+    const testBacklog = g.inbox / (g.manualRate * MANUAL_FACTOR.test);
     if (at === 'ship' && shipBacklog > 0.2) return 'ship';
     if (at === 'test' && testBacklog > 0.2) return 'test';
     if (shipBacklog > 2) return 'ship';
@@ -74,6 +108,10 @@ function play(style: Style, seed: number, verbose: boolean) {
   const shop = () => {
     for (let guard = 0; guard < 200; guard++) {
       let bought = false;
+      // anyone staring at a mountain of code they cannot carry buys the bigger laptop first
+      const swamped = g.desk + g.outbox > g.laptopCap * 2 && !(g.wifi && g.conveyor);
+      if (swamped && g.nextLaptop && g.nextLaptop.cost <= g.cash) bought = g.buyLaptop();
+      if (bought) continue;
       const ups = UPGRADES.filter((u) => g.upgradeVisible(u) && u.cost <= g.cash).sort(
         (a, b) => a.cost - b.cost,
       );
@@ -82,36 +120,47 @@ function play(style: Style, seed: number, verbose: boolean) {
         bought = g.buyModel();
         if (bought) log.push(`${fmtTime(g.time)} start training ${g.nextModel!.name}`);
       }
+      // a new laptop is only worth it while things still have to be carried
+      if (!bought && g.nextLaptop && g.nextLaptop.cost <= g.cash && !(g.wifi && g.conveyor)) {
+        bought = g.buyLaptop();
+      }
+      if (!bought && g.nextVenue && g.nextVenue.cost <= g.cash) {
+        // move when it is cheap, or when the place is getting cramped
+        const cramped = STAGES.some((s) => g.counts[PROD[s]] >= g.cap(PROD[s]) - 2);
+        if (cramped || g.nextVenue.cost < g.cash * 0.3) {
+          bought = g.buyVenue();
+          if (bought) log.push(`${fmtTime(g.time)} MOVED to ${VENUES[g.venue].name}`);
+        }
+      }
       if (!bought) {
         for (const t of IMPLANTS) {
           const lvl = g.nextImplant(t.id);
-          // idle players do not bother with legs/eyes
-          if (style === 'idle' && (t.id === 'legs' || t.id === 'eyes')) continue;
+          // idle players do not bother with eyes
+          if (style === 'idle' && t.id === 'eyes') continue;
           if (lvl && lvl.cost <= g.cash) bought = g.buyImplant(t.id) || bought;
         }
       }
       if (!bought) {
-        // bots: feed the slowest unlocked stage; racks when they are the better deal
-        const stages = STAGES.filter((s) => g.producerUnlocked(PROD[s]));
+        // bots: feed the slowest unlocked stage that still has room; racks when they are the better deal
+        const stages = STAGES.filter(
+          (s) => g.producerUnlocked(PROD[s]) && g.counts[PROD[s]] < g.cap(PROD[s]),
+        );
+        const rackRoom = g.producerUnlocked('rack') && g.counts.rack < g.cap('rack');
+        const rackCost = g.producerCost('rack');
         if (stages.length) {
           let worst = stages[0];
-          for (const s of stages) {
-            if (
-              g.counts[PROD[s]] * g.perBot(PROD[s]) <
-              g.counts[PROD[worst]] * g.perBot(PROD[worst])
-            )
-              worst = s;
-          }
+          for (const s of stages) if (botCap(s) < botCap(worst)) worst = s;
           const botCost = g.producerCost(PROD[worst]);
           const total = g.counts.coder + g.counts.tester + g.counts.drone;
-          const rackCost = g.producerCost('rack');
           const rackGain = (g.rackMult - 1) / Math.max(1, g.counts.rack) / g.rackMult || 0.04;
           const botGain = 1 / Math.max(1, g.counts[PROD[worst]]) / 3;
-          if (g.producerUnlocked('rack') && total >= 6 && rackGain / rackCost > botGain / botCost) {
+          if (rackRoom && total >= 6 && rackGain / rackCost > botGain / botCost) {
             if (rackCost <= g.cash) bought = g.buyProducer('rack');
           } else if (botCost <= g.cash) {
             bought = g.buyProducer(PROD[worst]);
           }
+        } else if (rackRoom && rackCost <= g.cash) {
+          bought = g.buyProducer('rack');
         }
       }
       if (!bought) break;
@@ -119,15 +168,18 @@ function play(style: Style, seed: number, verbose: boolean) {
   };
 
   while (!g.won && g.time < 3 * 3600) {
-    if (g.time >= nextThink && walking <= 0) {
+    const hauling = !g.wifi || !g.conveyor;
+    // only reconsider after actually standing somewhere for a tick (so laptops get unloaded)
+    if (g.time >= nextThink && walking <= 0 && dwell > 0) {
       goTo(chooseStation());
-      nextThink = g.time + (g.time > 240 ? thinkEvery : 0.5);
+      nextThink = g.time + (hauling || g.time < 240 ? 0.5 : thinkEvery);
     }
     if (walking > 0) {
       walking -= STEP;
       g.station = null;
     } else {
       g.station = at;
+      dwell += STEP;
       // people mash hard early, then settle down
       const taps = g.time < 600 ? tapsPerSec : tapsPerSec * 0.4;
       tapDebt += taps * STEP;
@@ -140,15 +192,19 @@ function play(style: Style, seed: number, verbose: boolean) {
     }
     g.events.length = 0;
     if (g.time >= nextShop) {
+      const had = [g.wifi, g.conveyor];
       shop();
+      if (g.wifi && !had[0]) log.push(`${fmtTime(g.time)} WIFI`);
+      if (g.conveyor && !had[1]) log.push(`${fmtTime(g.time)} CONVEYOR`);
       nextShop = g.time + shopEvery;
     }
     if (verbose && g.time >= nextMinute) {
       nextMinute += 60;
       log.push(
         `${fmtTime(g.time).padStart(6)}  $${fmt(g.cash).padStart(8)}  +$${fmt(g.income).padStart(8)}/s  ` +
-          `${fmt(g.appsPerMin).padStart(8)} apps/min  tier ${g.tier}  bots ${g.counts.coder}/${g.counts.tester}/${g.counts.drone} racks ${g.counts.rack}  ` +
-          `ups ${g.owned.size}/${UPGRADES.length} hands ${fmt(g.manualRate)}`,
+          `${fmt(g.appsPerMin).padStart(8)} apps/min  tier ${g.tier} hq ${g.venue} lap ${g.laptopTier}  ` +
+          `bots ${g.counts.coder}/${g.counts.tester}/${g.counts.drone} racks ${g.counts.rack}  ` +
+          `ups ${g.owned.size}/${UPGRADES.length} piles ${fmt(g.desk)}/${fmt(g.inbox)}/${fmt(g.outbox)}/${fmt(g.dock)}`,
       );
     }
   }
@@ -163,6 +219,8 @@ for (const style of ['active', 'casual', 'idle'] as Style[]) {
   const runs = [1, 2, 3].map((s) => play(style, s, false));
   console.log(
     style.padEnd(7),
-    runs.map((r) => `${r.won ? fmtTime(r.time) : 'DNF'} (${fmt(r.apm)} apps/min)`).join('   '),
+    runs
+      .map((r) => `${r.won ? fmtTime(r.time) : 'DNF'} (${fmt(r.apm)} apps/min)`)
+      .join('   '),
   );
 }
