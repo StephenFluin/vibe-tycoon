@@ -5,7 +5,8 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
-    "watch": "ng build --watch --configuration development"
+    "watch": "ng build --watch --configuration development",
+    "balance": "esbuild tools/balance.ts --bundle --platform=node --format=esm --log-level=warning | node --input-type=module -"
   },
   "private": true,
   "packageManager": "npm@11.19.0",
@@ -16,7 +17,9 @@
     "@angular/forms": "^22.2.0",
     "@angular/platform-browser": "^22.2.0",
     "@angular/router": "^22.2.0",
+    "@types/three": "^0.187.0",
     "rxjs": "~7.8.0",
+    "three": "^0.187.0",
     "tslib": "^2.3.0"
   },
   "devDependencies": {

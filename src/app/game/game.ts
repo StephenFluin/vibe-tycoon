@@ -1,0 +1,417 @@
+import {
+  AURA_PER_BRAIN,
+  EYE_FIX_MULT,
+  EYE_VC_BONUS,
+  FINGER_MULT,
+  IMPLANTS,
+  INCIDENTS,
+  LEG_MULT,
+  MANUAL_FACTOR,
+  MILESTONES,
+  MODELS,
+  PRODUCERS,
+  ProducerId,
+  STAGES,
+  Stage,
+  StationId,
+  Track,
+  UPGRADES,
+  UpgradeDef,
+  VC_LINES,
+} from './content';
+
+export type GameEvent =
+  | { kind: 'toast'; text: string; tone?: 'good' | 'bad' | 'big' }
+  | { kind: 'incident'; stage: Stage; text: string }
+  | { kind: 'fixed'; stage: Stage; reward: number }
+  | { kind: 'vc-spawn' }
+  | { kind: 'vc'; amount: number; text: string }
+  | { kind: 'tier'; tier: number }
+  | { kind: 'buy' }
+  | { kind: 'win' };
+
+const PRODUCER_BY_ID = Object.fromEntries(PRODUCERS.map((p) => [p.id, p])) as Record<
+  ProducerId,
+  (typeof PRODUCERS)[number]
+>;
+const STAGE_PRODUCER: Record<Stage, ProducerId> = { code: 'coder', test: 'tester', ship: 'drone' };
+
+const INCIDENT_SLOWDOWN = 0.35;
+const INCIDENT_TTL = 30;
+const INCIDENT_FIX_SECONDS = 4;
+const VC_TTL = 25;
+const VC_INCOME_SECONDS = 30;
+const TAP_WORK = 0.2;
+/** code-units per second from bare, unmodified human hands */
+const BASE_HANDS = 2;
+const TAP_BANK_MAX = 1;
+/** Being at the lab trains this many times faster than leaving it alone. */
+const LAB_PRESENCE_BOOST = 3;
+
+export const SAVE_KEY = 'vibe-tycoon-save-v1';
+
+/**
+ * The whole economy, with no rendering in it, so the balance script can play it headless.
+ * The pipeline is code → test → ship; each stage has bots plus (maybe) the player's own hands.
+ */
+export class Game {
+  cash = 0;
+  lifetime = 0;
+  code = 0;
+  builds = 0;
+  apps = 0;
+  time = 0;
+  counts: Record<ProducerId, number> = { coder: 0, tester: 0, drone: 0, rack: 0 };
+  tier = 0;
+  /** seconds of progress toward MODELS[tier + 1], when a training run has been paid for */
+  training: number | null = null;
+  owned = new Set<string>();
+  implants: Record<Track, number> = { fingers: 0, legs: 0, brain: 0, eyes: 0 };
+  milestones = 0;
+  won = false;
+  wonAt = 0;
+
+  incident: { stage: Stage; text: string; fix: number; ttl: number } | null = null;
+  vc: { x: number; z: number; ttl: number } | null = null;
+  private nextIncident = 150;
+  private nextVc = 75;
+
+  /** which station the player is working at right now (set by the world every frame) */
+  station: StationId | null = null;
+  private tapBank = 0;
+
+  /** capacity of each stage in units/sec, including the player's hands */
+  rates: Record<Stage, number> = { code: 0, test: 0, ship: 0 };
+  /** smoothed actual throughput of each stage */
+  flow: Record<Stage, number> = { code: 0, test: 0, ship: 0 };
+  events: GameEvent[] = [];
+
+  private mult = { manual: 1, coder: 1, tester: 1, drone: 1, bots: 1, rack: 1, value: 1 };
+  private modelSpeed = 1;
+  private modelValue = 1;
+
+  constructor(private rng: () => number = Math.random) {
+    this.recalc();
+  }
+
+  // ---------------------------------------------------------------- derived numbers
+
+  private recalc() {
+    const m = { manual: 1, coder: 1, tester: 1, drone: 1, bots: 1, rack: 1, value: 1 };
+    for (const u of UPGRADES) {
+      if (!this.owned.has(u.id)) continue;
+      for (const k of Object.keys(u.fx) as (keyof typeof m)[]) m[k] *= u.fx[k]!;
+    }
+    this.mult = m;
+    this.modelSpeed = 1;
+    this.modelValue = 1;
+    for (let i = 1; i <= this.tier; i++) {
+      this.modelSpeed *= MODELS[i].speed;
+      this.modelValue *= MODELS[i].value;
+    }
+  }
+
+  get appValue() {
+    return this.mult.value * this.modelValue;
+  }
+  get walkMult() {
+    return Math.pow(LEG_MULT, this.implants.legs);
+  }
+  get aura() {
+    return 1 + AURA_PER_BRAIN * this.implants.brain;
+  }
+  get rackMult() {
+    return 1 + this.counts.rack * PRODUCER_BY_ID.rack.rate * this.mult.rack;
+  }
+  /** The player's hand speed in code-units per second (before the per-stage factor). */
+  get manualRate() {
+    return (
+      BASE_HANDS * this.mult.manual * Math.pow(FINGER_MULT, this.implants.fingers) * this.modelSpeed
+    );
+  }
+  get appsPerMin() {
+    return this.flow.ship * 60;
+  }
+  get income() {
+    return this.flow.ship * this.appValue;
+  }
+  get model() {
+    return MODELS[this.tier];
+  }
+  get nextModel() {
+    return MODELS[this.tier + 1] ?? null;
+  }
+  get trainingProgress() {
+    return this.training === null || !this.nextModel ? 0 : this.training / this.nextModel.train;
+  }
+
+  /** Output of one bot of this kind, per second, with every global multiplier applied. */
+  perBot(id: ProducerId): number {
+    if (id === 'rack') return 0;
+    return (
+      PRODUCER_BY_ID[id].rate * this.mult[id] * this.mult.bots * this.modelSpeed * this.rackMult
+    );
+  }
+
+  /** What the bots of a stage produce per second right now (aura and incidents included). */
+  botRate(stage: Stage): number {
+    const id = STAGE_PRODUCER[stage];
+    let r = this.counts[id] * this.perBot(id);
+    if (this.station === stage) r *= this.aura;
+    if (this.incident?.stage === stage) r *= INCIDENT_SLOWDOWN;
+    return r;
+  }
+
+  /** The slowest stage that has any bots; null while you're still doing everything by hand. */
+  get bottleneck(): Stage | null {
+    if (this.counts.coder + this.counts.tester + this.counts.drone === 0) return null;
+    let worst: Stage = 'code';
+    for (const s of STAGES) if (this.rates[s] < this.rates[worst]) worst = s;
+    return worst;
+  }
+
+  // ---------------------------------------------------------------- the tick
+
+  /** Called when the player mashes a key at a station: banks a little burst of extra work. */
+  tap(): boolean {
+    if (!this.station) return false;
+    this.tapBank = Math.min(TAP_BANK_MAX, this.tapBank + TAP_WORK);
+    return true;
+  }
+
+  tick(dt: number) {
+    this.time += dt;
+    // seconds of hands-on work this tick, including banked taps
+    const work = this.station ? dt + this.tapBank : 0;
+    this.tapBank = 0;
+
+    let hands = this.station && this.station !== 'lab' ? this.station : null;
+    hands = this.tickIncident(dt, work, hands);
+    this.tickVc(dt);
+    this.tickTraining(dt, work);
+
+    const manual = (s: Stage) => (hands === s ? this.manualRate * MANUAL_FACTOR[s] : 0);
+    const bot = {
+      code: this.botRate('code'),
+      test: this.botRate('test'),
+      ship: this.botRate('ship'),
+    };
+    for (const s of STAGES) this.rates[s] = bot[s] + manual(s);
+
+    const coded = bot.code * dt + manual('code') * work;
+    this.code += coded;
+    const tested = Math.min(this.code, bot.test * dt + manual('test') * work);
+    this.code -= tested;
+    this.builds += tested;
+    const shipped = Math.min(this.builds, bot.ship * dt + manual('ship') * work);
+    this.builds -= shipped;
+    this.apps += shipped;
+    const earned = shipped * this.appValue;
+    this.cash += earned;
+    this.lifetime += earned;
+
+    const k = 1 - Math.exp(-dt / 1.5);
+    this.flow.code += (coded / dt - this.flow.code) * k;
+    this.flow.test += (tested / dt - this.flow.test) * k;
+    this.flow.ship += (shipped / dt - this.flow.ship) * k;
+
+    const next = MILESTONES[this.milestones];
+    if (next && this.appsPerMin >= next.perMin) {
+      this.milestones++;
+      this.events.push({ kind: 'toast', text: '📈 ' + next.text, tone: 'big' });
+    }
+  }
+
+  /** Returns the stage the player's hands are still free for (fixing an incident uses them up). */
+  private tickIncident(dt: number, work: number, hands: Stage | null): Stage | null {
+    const inc = this.incident;
+    if (inc) {
+      inc.ttl -= dt;
+      if (hands === inc.stage) {
+        inc.fix += (work * Math.pow(EYE_FIX_MULT, this.implants.eyes)) / INCIDENT_FIX_SECONDS;
+        hands = null;
+      }
+      if (inc.fix >= 1) {
+        const reward = Math.max(5, this.income * 15);
+        this.cash += reward;
+        this.lifetime += reward;
+        this.incident = null;
+        this.events.push({ kind: 'fixed', stage: inc.stage, reward });
+      } else if (inc.ttl <= 0) {
+        this.incident = null;
+        this.events.push({ kind: 'toast', text: '🤷 The incident fixed itself. Probably fine.' });
+      }
+    } else if (this.time >= this.nextIncident) {
+      const candidates = STAGES.filter((s) => this.counts[STAGE_PRODUCER[s]] > 0);
+      if (candidates.length) {
+        const stage = candidates[Math.floor(this.rng() * candidates.length)];
+        const lines = INCIDENTS[stage];
+        const text = lines[Math.floor(this.rng() * lines.length)];
+        this.incident = { stage, text, fix: 0, ttl: INCIDENT_TTL };
+        this.events.push({ kind: 'incident', stage, text });
+      }
+      this.nextIncident = this.time + 70 + this.rng() * 50;
+    }
+    return hands;
+  }
+
+  private tickVc(dt: number) {
+    if (this.vc) {
+      this.vc.ttl -= dt;
+      if (this.vc.ttl <= 0) this.vc = null;
+    } else if (this.time >= this.nextVc) {
+      this.vc = { x: -8 + this.rng() * 16, z: -1 + this.rng() * 6, ttl: VC_TTL };
+      this.nextVc = this.time + 80 + this.rng() * 50;
+      this.events.push({ kind: 'vc-spawn' });
+    }
+  }
+
+  /** The world calls this when the player bumps into the wandering investor. */
+  collectVc() {
+    if (!this.vc) return;
+    const amount =
+      Math.max(20, this.income * VC_INCOME_SECONDS) * (1 + EYE_VC_BONUS * this.implants.eyes);
+    this.cash += amount;
+    this.lifetime += amount;
+    this.vc = null;
+    const text = VC_LINES[Math.floor(this.rng() * VC_LINES.length)];
+    this.events.push({ kind: 'vc', amount, text });
+  }
+
+  private tickTraining(dt: number, work: number) {
+    const next = this.nextModel;
+    if (this.training === null || !next) return;
+    const present = this.station === 'lab';
+    this.training += present ? work * LAB_PRESENCE_BOOST * this.aura : dt;
+    if (this.training >= next.train) {
+      this.training = null;
+      this.tier++;
+      this.recalc();
+      this.events.push({ kind: 'tier', tier: this.tier });
+    }
+  }
+
+  // ---------------------------------------------------------------- shop
+
+  producerUnlocked(id: ProducerId) {
+    return this.counts[id] > 0 || this.lifetime >= PRODUCER_BY_ID[id].unlockAt;
+  }
+
+  /** Cost of the next `n` units (geometric series). */
+  producerCost(id: ProducerId, n = 1): number {
+    const p = PRODUCER_BY_ID[id];
+    const first = p.baseCost * Math.pow(p.growth, this.counts[id]);
+    return Math.ceil((first * (Math.pow(p.growth, n) - 1)) / (p.growth - 1));
+  }
+
+  maxAffordable(id: ProducerId): number {
+    const p = PRODUCER_BY_ID[id];
+    const first = p.baseCost * Math.pow(p.growth, this.counts[id]);
+    const n = Math.floor(Math.log((this.cash * (p.growth - 1)) / first + 1) / Math.log(p.growth));
+    return Math.max(0, n);
+  }
+
+  buyProducer(id: ProducerId, n = 1): boolean {
+    const cost = this.producerCost(id, n);
+    if (n < 1 || cost > this.cash) return false;
+    this.cash -= cost;
+    this.counts[id] += n;
+    this.events.push({ kind: 'buy' });
+    return true;
+  }
+
+  upgradeVisible(u: UpgradeDef) {
+    if (this.owned.has(u.id)) return false;
+    if ((u.tier ?? 0) > this.tier) return false;
+    return this.lifetime >= u.cost * 0.25;
+  }
+
+  buyUpgrade(id: string): boolean {
+    const u = UPGRADES.find((x) => x.id === id);
+    if (!u || this.owned.has(id) || u.cost > this.cash || (u.tier ?? 0) > this.tier) return false;
+    this.cash -= u.cost;
+    this.owned.add(id);
+    this.recalc();
+    if (u.win && !this.won) {
+      this.won = true;
+      this.wonAt = this.time;
+      this.events.push({ kind: 'win' });
+    } else {
+      this.events.push({ kind: 'buy' });
+    }
+    return true;
+  }
+
+  /** Pays for the next model and kicks off its training run. */
+  buyModel(): boolean {
+    const next = this.nextModel;
+    if (!next || this.training !== null || next.cost > this.cash) return false;
+    this.cash -= next.cost;
+    this.training = 0;
+    this.events.push({ kind: 'buy' });
+    return true;
+  }
+
+  nextImplant(track: Track) {
+    return IMPLANTS.find((t) => t.id === track)!.levels[this.implants[track]] ?? null;
+  }
+
+  buyImplant(track: Track): boolean {
+    const lvl = this.nextImplant(track);
+    if (!lvl || lvl.cost > this.cash) return false;
+    this.cash -= lvl.cost;
+    this.implants[track]++;
+    this.events.push({ kind: 'buy' });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- save / load
+
+  serialize(): string {
+    return JSON.stringify({
+      cash: this.cash,
+      lifetime: this.lifetime,
+      code: this.code,
+      builds: this.builds,
+      apps: this.apps,
+      time: this.time,
+      counts: this.counts,
+      tier: this.tier,
+      training: this.training,
+      owned: [...this.owned],
+      implants: this.implants,
+      milestones: this.milestones,
+      won: this.won,
+      wonAt: this.wonAt,
+      savedAt: Date.now(),
+    });
+  }
+
+  /** Restores a save; returns the wall-clock ms it was saved at (0 if it was unusable). */
+  load(json: string): number {
+    try {
+      const d = JSON.parse(json);
+      if (typeof d.cash !== 'number') return 0;
+      this.cash = d.cash;
+      this.lifetime = d.lifetime;
+      this.code = d.code;
+      this.builds = d.builds;
+      this.apps = d.apps;
+      this.time = d.time;
+      Object.assign(this.counts, d.counts);
+      this.tier = Math.min(d.tier, MODELS.length - 1);
+      this.training = d.training;
+      this.owned = new Set(d.owned);
+      Object.assign(this.implants, d.implants);
+      this.milestones = d.milestones ?? 0;
+      this.won = !!d.won;
+      this.wonAt = d.wonAt ?? 0;
+      this.nextIncident = this.time + 60;
+      this.nextVc = this.time + 30;
+      this.recalc();
+      return d.savedAt ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+}
