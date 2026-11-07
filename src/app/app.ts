@@ -49,7 +49,7 @@ const WORKING: Record<StationId, string> = {
   code: '✨ Prompting!',
   test: '🧪 Pasting errors back into the model!',
   ship: '🚀 Shipping!',
-  lab: '🧠 Babysitting the training run!',
+  lab: '🧠 Judging the model!',
   bulb: '💡 Up the ladder, swapping the tube…',
 };
 
@@ -175,8 +175,8 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               <b>🧠 Training {{ next.name }}… {{ floor(game.trainingProgress * 100) }}%</b>
               <span>{{
                 game.station === 'lab'
-                  ? 'You are babysitting it: 3× faster!'
-                  : 'Stand at TRAIN to make it 3× faster'
+                  ? 'Judge its answers to train it faster'
+                  : 'Stand at TRAIN and judge its answers to speed it up'
               }}</span>
               <span class="bar"><i [style.width.%]="game.trainingProgress * 100"></i></span>
             </button>
@@ -211,6 +211,32 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             <div class="toast" [class]="'toast ' + t.tone">{{ t.text }}</div>
           }
         </div>
+
+        @if (game.card; as card) {
+          <div class="judge">
+            <div class="who you">
+              <small>you</small>
+              <span>{{ card.prompt }}</span>
+            </div>
+            <div class="who model">
+              <small>{{ game.model.name }}</small>
+              <span>{{ card.answer }}</span>
+            </div>
+            <div class="verdict">
+              <button class="thumb bad" (click)="judge(false)">👎 <kbd>←</kbd></button>
+              <span class="streak" [class.hot]="game.streak >= 5">
+                @if (game.streak >= 5) {
+                  🔥 {{ game.streak }} streak
+                } @else if (game.streak > 0) {
+                  {{ game.streak }} in a row
+                } @else {
+                  is this a good answer?
+                }
+              </span>
+              <button class="thumb good" (click)="judge(true)">👍 <kbd>→</kbd></button>
+            </div>
+          </div>
+        }
 
         <div class="action">
           @if (game.hauling) {
@@ -933,6 +959,10 @@ export class App implements OnDestroy {
     this.world?.goTo(id);
   }
 
+  protected judge(good: boolean) {
+    this.world?.judge(good);
+  }
+
   protected mash(e: Event) {
     e.preventDefault();
     this.world?.tap();
@@ -1020,6 +1050,8 @@ export class App implements OnDestroy {
   protected hint(): string {
     const g = this.game;
     if (g.incident && g.station === g.incident.stage) return '🧯 Fixing it… MASH!';
+    if (g.card)
+      return '🧠 Good answer or bad answer? ← thumbs down, → thumbs up. Right calls train it; wrong ones set it back.';
     if (g.station === 'bulb')
       return g.bulbFlickering
         ? '💡 Changing the bulb… mash SPACE!'
@@ -1027,8 +1059,8 @@ export class App implements OnDestroy {
     if (g.station === 'lab' && g.training === null) {
       if (!g.nextModel) return '🧠 It knows you are standing here.';
       return g.cash >= g.nextModel.cost
-        ? `🧠 Press SPACE to start training ${g.nextModel.name} (${money(g.nextModel.cost)}). Stay here and it trains 3× faster.`
-        : `🧠 This is where models level up. ${g.nextModel.name} costs ${money(g.nextModel.cost)}; once it is training, standing here makes it 3× faster.`;
+        ? `🧠 Press SPACE to start training ${g.nextModel.name} (${money(g.nextModel.cost)}). Then judge its answers here to train it fast.`
+        : `🧠 This is where models level up. ${g.nextModel.name} costs ${money(g.nextModel.cost)}; once it is training, judge its answers here to speed it up.`;
     }
     // while the network cannot move everything, tell the player what their laptop is for
     if (g.hauling) {

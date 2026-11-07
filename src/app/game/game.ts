@@ -4,6 +4,8 @@ import {
   AURA_PER_BRAIN,
   BELTS,
   CHEATS,
+  JUDGE_CARDS,
+  JudgeCard,
   BULB_BONUS,
   BULB_FIX_SECONDS,
   BULB_LIFE,
@@ -44,6 +46,7 @@ export type GameEvent =
   | { kind: 'carry'; what: 'pickup' | 'drop'; amount: number }
   | { kind: 'coffee' }
   | { kind: 'bulb'; minutes: number }
+  | { kind: 'judge'; correct: boolean; streak: number }
   | { kind: 'alltrophies' }
   | { kind: 'win' };
 
@@ -82,10 +85,14 @@ export interface Stats {
   carried: number;
   bulbs: number;
   kicks: number;
+  judged: number;
+  misjudged: number;
+  bestStreak: number;
 }
 const TAP_BANK_MAX = 1;
 /** Being at the lab trains this many times faster than leaving it alone. */
-const LAB_PRESENCE_BOOST = 3;
+/** a correct judgement is worth this fraction of the run; a wrong one costs half that */
+const JUDGE_SHARE = 0.1;
 
 export const SAVE_KEY = 'vibe-tycoon-save-v1';
 
@@ -117,6 +124,9 @@ export class Game {
   tier = 0;
   /** seconds of progress toward MODELS[tier + 1], when a training run has been paid for */
   training: number | null = null;
+  /** the answer currently up for judgement at TRAIN */
+  card: { prompt: string; answer: string; truth: boolean } | null = null;
+  streak = 0;
   owned = new Set<string>();
   implants: Record<Track, number> = { fingers: 0, legs: 0, brain: 0, eyes: 0 };
   milestones = 0;
@@ -149,6 +159,9 @@ export class Game {
     carried: 0,
     bulbs: 0,
     kicks: 0,
+    judged: 0,
+    misjudged: 0,
+    bestStreak: 0,
   };
   achieved = new Set<string>();
   /** seconds of caffeine rush left */
@@ -519,18 +532,62 @@ export class Game {
     this.events.push({ kind: 'vc', amount, text });
   }
 
-  private tickTraining(dt: number, work: number) {
+  private tickTraining(dt: number, _work: number) {
     const next = this.nextModel;
-    if (this.training === null || !next) return;
-    const present = this.station === 'lab';
-    this.training += present ? work * LAB_PRESENCE_BOOST * this.aura : dt;
-    if (this.training >= next.train) {
-      this.training = null;
-      this.tier++;
-      if (present) this.stats.babysat++;
-      this.recalc();
-      this.events.push({ kind: 'tier', tier: this.tier });
+    if (this.training === null || !next) {
+      this.card = null;
+      return;
     }
+    // the run trickles along on its own; judging answers at TRAIN is what really moves it
+    this.training += dt;
+    if (this.station === 'lab') {
+      if (!this.card) this.dealCard();
+    } else {
+      this.card = null;
+    }
+    this.finishTrainingIfDone();
+  }
+
+  private dealCard() {
+    const c: JudgeCard = JUDGE_CARDS[Math.floor(this.rng() * JUDGE_CARDS.length)];
+    const truth = this.rng() < 0.5;
+    this.card = { prompt: c.prompt, answer: truth ? c.good : c.bad, truth };
+  }
+
+  private finishTrainingIfDone() {
+    const next = this.nextModel;
+    if (this.training === null || !next || this.training < next.train) return;
+    this.training = null;
+    this.card = null;
+    this.tier++;
+    if (this.station === 'lab') this.stats.babysat++;
+    this.recalc();
+    this.events.push({ kind: 'tier', tier: this.tier });
+  }
+
+  /**
+   * Thumbs up or down on the current answer. Right calls push the run forward (more with a
+   * brain implant, and a streak bonus); wrong calls set it back a little.
+   */
+  judge(good: boolean): boolean | null {
+    const next = this.nextModel;
+    if (!this.card || this.training === null || !next) return null;
+    const correct = good === this.card.truth;
+    if (correct) {
+      this.streak++;
+      this.stats.judged++;
+      this.stats.bestStreak = Math.max(this.stats.bestStreak, this.streak);
+      const bonus = this.streak >= 5 ? 1.5 : 1;
+      this.training += next.train * JUDGE_SHARE * this.aura * bonus;
+    } else {
+      this.streak = 0;
+      this.stats.misjudged++;
+      this.training = Math.max(0, this.training - next.train * JUDGE_SHARE * 0.5);
+    }
+    this.events.push({ kind: 'judge', correct, streak: this.streak });
+    this.dealCard();
+    this.finishTrainingIfDone();
+    return correct;
   }
 
   // ---------------------------------------------------------------- silly side things

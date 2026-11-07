@@ -1450,3 +1450,86 @@ small {
   font-size: 11px;
   font-weight: 700;
 }
+
+/* ------------------------------------------------------------ TRAIN: judging the model */
+
+.judge {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -58%;
+  width: min(520px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  background: var(--paper);
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: 6px 6px 0 var(--ink);
+  animation: pop-in 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+  pointer-events: auto;
+}
+.judge .who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 85%;
+  padding: 8px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.judge .who small {
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.6;
+}
+.judge .you {
+  align-self: flex-end;
+  background: #e5dbff;
+  border-bottom-right-radius: 4px;
+}
+.judge .model {
+  align-self: flex-start;
+  background: #fff;
+  border-bottom-left-radius: 4px;
+}
+.judge .verdict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+}
+.judge .thumb {
+  padding: 8px 16px;
+  font-size: 22px;
+  font-weight: 900;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.judge .thumb.bad {
+  background: #ffc9c9;
+}
+.judge .thumb.good {
+  background: #d3f9d8;
+}
+.judge .thumb:active {
+  translate: 2px 2px;
+  box-shadow: 1px 1px 0 var(--ink);
+}
+.judge .streak {
+  font-size: 13px;
+  font-weight: 800;
+  opacity: 0.75;
+}
+.judge .streak.hot {
+  opacity: 1;
+  color: #e8590c;
+}

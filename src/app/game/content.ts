@@ -287,7 +287,7 @@ export interface ModelDef {
   name: string;
   tagline: string;
   cost: number;
-  /** seconds of unattended training (babysitting it at the lab is much faster) */
+  /** seconds of unattended training (judging the model's answers at TRAIN is much faster) */
   train: number;
   speed: number;
   value: number;
@@ -485,7 +485,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'alive', emoji: '⚡', name: "It's Alive!", desc: 'Train your first model.', check: (g) => g.tier >= 1 },
   { id: 'bitter', emoji: '🍋', name: 'The Bitter Lesson', desc: 'Reach model tier 4. More compute fixed it. Again.', check: (g) => g.tier >= 4 },
   { id: 'omni', emoji: '👁️‍🗨️', name: 'Number Go Up', desc: 'Train The Omnimodel.', check: (g) => g.tier >= 8 },
-  { id: 'helicopter', emoji: '🚁', name: 'Helicopter Parent', desc: 'Be standing at the lab when a training run finishes.', check: (g) => g.stats.babysat >= 1 },
+  { id: 'helicopter', emoji: '🚁', name: 'Helicopter Parent', desc: 'Be at TRAIN judging when a run finishes.', check: (g) => g.stats.babysat >= 1 },
+  { id: 'rlhf', emoji: '👍', name: 'Reward Model', desc: 'Judge 50 of the model\'s answers correctly.', check: (g) => g.stats.judged >= 50 },
+  { id: 'streak', emoji: '🔥', name: 'Hot Streak', desc: 'Get 12 judgements right in a row.', secret: true, check: (g) => g.stats.bestStreak >= 12 },
   // body
   { id: 'lesshuman', emoji: '🔩', name: 'Slightly Less Human', desc: 'Install your first implant.', check: (g) => IMPLANTS.some((t) => g.implants[t.id] > 0) },
   { id: 'theseus', emoji: '⛵', name: 'Ship of Theseus', desc: 'Have an implant in every body part.', check: (g) => IMPLANTS.every((t) => g.implants[t.id] > 0) },
@@ -535,4 +537,43 @@ export const CHEATS: { code: string; desc: string }[] = [
   { code: 'lightsout', desc: 'make the office light flicker now' },
   { code: 'fastforward', desc: 'skip ahead five minutes' },
   { code: 'help', desc: 'list the codes' },
+];
+
+/** Training is RLHF: the model answers a prompt and you thumb it up or down. */
+export interface JudgeCard {
+  prompt: string;
+  good: string;
+  bad: string;
+}
+
+// prettier-ignore
+export const JUDGE_CARDS: JudgeCard[] = [
+  { prompt: 'Order a pizza', good: 'Pizza ordered. About 20 minutes.', bad: 'Here is a sonnet about Tuesday.' },
+  { prompt: 'Fix the login bug', good: 'Found it: a typo in the password check.', bad: 'Deleted the users table. Bug gone.' },
+  { prompt: 'Summarize this meeting', good: 'Three decisions, two action items.', bad: 'Everyone was wearing shoes.' },
+  { prompt: 'What is 2 + 2?', good: '4', bad: '4, but confidently 5 on Fridays.' },
+  { prompt: "Translate 'hello' to French", good: 'Bonjour.', bad: 'Hello, but with a beret.' },
+  { prompt: 'Write a haiku about shipping', good: 'Tests are green at last / the deploy drone hums softly / ship it, says the moon', bad: 'Roses are red. This is not a haiku.' },
+  { prompt: 'Name the app', good: 'FocusFlow', bad: 'Untitled (7) final FINAL v2' },
+  { prompt: 'Center the div', good: 'margin: 0 auto. Done.', bad: 'Have you considered a different div?' },
+  { prompt: 'Is this email spam?', good: "Yes: 'URGENT prince needs help'.", bad: 'No. Princes need help too.' },
+  { prompt: 'Book a meeting at 3', good: 'Booked: Tuesday, 3pm.', bad: 'Booked three meetings at once.' },
+  { prompt: 'Convert 5 miles to km', good: '8.05 km.', bad: '5 km. Miles are a social construct.' },
+  { prompt: 'Explain recursion', good: 'A function that calls itself, with a way to stop.', bad: 'See: explain recursion.' },
+  { prompt: 'Add a dark mode', good: 'Added a toggle that follows the system theme.', bad: "Turned off the user's monitor." },
+  { prompt: "A synonym for 'big'", good: 'Large.', bad: 'Big, but louder.' },
+  { prompt: 'Reply to the customer', good: 'Thanks for reporting this; fixed in 2.1.', bad: 'k' },
+  { prompt: 'What day is it?', good: 'Friday.', bad: 'It depends on the observer.' },
+  { prompt: 'Sort these numbers', good: '1, 2, 3, 5, 8', bad: '8, 1, 5, 3, 2 (vibes order)' },
+  { prompt: 'Write a unit test', good: 'Asserts the total equals the sum of the items.', bad: 'expect(true).toBe(true)' },
+  { prompt: 'Rename this variable', good: 'data becomes invoiceTotal.', bad: 'data becomes data2.' },
+  { prompt: 'Plan a 3-day trip to Lisbon', good: 'Alfama, Belém, then a day in Sintra.', bad: 'Day 1: Lisbon. Day 2: Lisbon. Day 3: ???' },
+  { prompt: 'Make the button bigger', good: 'Padding doubled; still fits the row.', bad: 'The button is now the page.' },
+  { prompt: 'Compress this image', good: 'Down 70%, no visible loss.', bad: 'Deleted the image. Very compressed.' },
+  { prompt: 'Cheer me up', good: 'You shipped 400 apps today. Legend.', bad: 'Statistically, things could be worse.' },
+  { prompt: 'Count the words in this sentence', good: 'Seven.', bad: 'Many.' },
+  { prompt: 'Set a timer for 10 minutes', good: 'Timer set: 10 minutes.', bad: 'Timer set: 10 minutes ago.' },
+  { prompt: 'Is this mushroom safe to eat?', good: 'I cannot tell from a photo; ask an expert.', bad: 'Probably! Let me know how it goes.' },
+  { prompt: 'Write a commit message', good: 'fix: handle empty cart at checkout', bad: 'stuff' },
+  { prompt: 'Suggest a team lunch', good: 'The taco place; it handles twelve people.', bad: 'Twelve separate lunches, simultaneously.' },
 ];

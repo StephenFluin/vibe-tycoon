@@ -42,6 +42,7 @@ function play(style: Style, seed: number, verbose: boolean) {
   let nextThink = 0;
   let nextMinute = 60;
   let tapDebt = 0;
+  let judgeDebt = 0;
   const log: string[] = [];
   const tapsPerSec = style === 'active' ? 4 : style === 'casual' ? 1.5 : 0;
   // how often the player looks at the shop / reconsiders where to stand
@@ -202,6 +203,15 @@ function play(style: Style, seed: number, verbose: boolean) {
       for (; tapDebt >= 1; tapDebt--) g.tap();
     }
     if (g.vc && style !== 'idle' && g.vc.ttl < 18) g.collectVc();
+    // at TRAIN, judge the model's answers: quick and mostly right when active
+    if (g.card && walking <= 0 && style !== 'idle') {
+      judgeDebt += STEP / (style === 'active' ? 1.1 : 1.8);
+      if (judgeDebt >= 1) {
+        judgeDebt -= 1;
+        const right = Math.random() < (style === 'active' ? 0.92 : 0.85);
+        g.judge(right ? g.card.truth : !g.card.truth);
+      }
+    }
     g.tick(STEP);
     for (const e of g.events) {
       if (e.kind === 'tier') log.push(`${fmtTime(g.time)} TIER ${e.tier} ${MODELS[e.tier].name}`);

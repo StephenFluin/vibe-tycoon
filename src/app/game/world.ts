@@ -640,6 +640,12 @@ export class World {
       // typing into the cheat console is not walking
       if (this.typing || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
       const b = this.binds;
+      // while an answer is up for judgement, left/right are thumbs down/up, not turning
+      if (this.game.card && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+        e.preventDefault();
+        if (!e.repeat) this.judge(e.code === 'ArrowRight');
+        return;
+      }
       const arrows = e.code.startsWith('Arrow');
       if (arrows || [b.forward, b.back, b.left, b.right].includes(e.code)) {
         this.keys.add(e.code);
@@ -769,6 +775,18 @@ export class World {
     }
     const st = this.stations.find((s) => s.def.id === id)!;
     this.walkTo(st.spot.clone(), st);
+  }
+
+  /** Thumbs up or down on the model's answer (TRAIN mini-game). */
+  judge(good: boolean) {
+    const correct = this.game.judge(good);
+    if (correct === null) return;
+    if (correct) {
+      this.sfx.fixed();
+      this.hands.mash();
+    } else {
+      this.sfx.nope();
+    }
   }
 
   /** One mash of the keyboard. At an idle TRAIN station it kicks off the next training run instead. */
@@ -988,7 +1006,7 @@ export class World {
       (k.has(this.binds.forward) || k.has('ArrowUp') ? 1 : 0) -
       (k.has(this.binds.back) || k.has('ArrowDown') ? 1 : 0);
     const strafe = (k.has(this.binds.right) ? 1 : 0) - (k.has(this.binds.left) ? 1 : 0);
-    const turn = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
+    const turn = g.card ? 0 : (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
     if (turn) this.look(turn * TURN_SPEED * dt, 0);
 
     const before = this.pos.clone();
