@@ -1,0 +1,144 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Vibe Tycoon key art</title>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@800;900&display=swap');
+      :root {
+        --ink: #1b1b2f;
+        --paper: #fff8e7;
+        --yellow: #ffd43b;
+        --orange: #ff922b;
+        --teal: #20c997;
+        --sky: #4dd8ff;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+      body { font-family: Nunito, 'Lato', 'Noto Sans', sans-serif; font-weight: 900; color: var(--ink); }
+      .stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: var(--ink); }
+      .bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
+      .bg.dim::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(27, 27, 47, 0.05), rgba(27, 27, 47, 0.55)); }
+      .bg.blur { filter: blur(6px) brightness(0.55); transform: scale(1.04); }
+      /* the title treatment: the same ink-outlined chunky type as the HUD */
+      .title { position: absolute; display: flex; flex-direction: column; align-items: center; line-height: 0.86; letter-spacing: -0.02em; text-transform: uppercase; }
+      .title b { color: var(--yellow); font-size: var(--s); -webkit-text-stroke-width: calc(var(--s) * 0.075); -webkit-text-stroke-color: var(--ink); paint-order: stroke fill; text-shadow: calc(var(--s) * 0.05) calc(var(--s) * 0.05) 0 var(--ink); }
+      .title b + b { color: #fff; }
+      .title small { margin-top: calc(var(--s) * 0.32); font-size: calc(var(--s) * 0.17); font-weight: 900; letter-spacing: 0.08em; text-transform: lowercase; color: var(--ink); background: var(--paper); border: calc(var(--s) * 0.018) solid var(--ink); border-radius: 99px; padding: calc(var(--s) * 0.06) calc(var(--s) * 0.18); box-shadow: calc(var(--s) * 0.03) calc(var(--s) * 0.03) 0 var(--ink); }
+      .title.left { align-items: flex-start; }
+      .title.left small { align-self: flex-start; }
+      .title.row { flex-direction: row; gap: 0.25em; }
+      /* the mascot: the Code Monkey 9000 */
+      .bot { position: absolute; width: 520px; height: 520px; transform-origin: top left; }
+      .bot > div { position: absolute; }
+      .bot .ear { width: 120px; height: 120px; border-radius: 50%; background: #12b886; border: 16px solid var(--ink); top: 200px; }
+      .bot .ear.l { left: -4px; } .bot .ear.r { right: -4px; }
+      .bot .body { left: 110px; top: 390px; width: 300px; height: 160px; background: var(--teal); border: 16px solid var(--ink); border-radius: 40px 40px 0 0; }
+      .bot .head { left: 60px; top: 120px; width: 400px; height: 300px; background: #63e6be; border: 16px solid var(--ink); border-radius: 44px; box-shadow: 18px 18px 0 var(--ink); }
+      .bot .eye { width: 92px; height: 92px; border-radius: 50%; background: #fff; border: 14px solid var(--ink); top: 196px; }
+      .bot .eye.l { left: 150px; } .bot .eye.r { left: 284px; }
+      .bot .eye::after { content: ''; position: absolute; width: 34px; height: 34px; border-radius: 50%; background: var(--ink); top: 22px; left: 26px; }
+      .bot .mouth { left: 228px; top: 328px; width: 70px; height: 18px; background: var(--ink); border-radius: 10px; }
+      .bot .antenna { left: 252px; top: 40px; width: 16px; height: 90px; background: var(--ink); }
+      .bot .bulb { left: 226px; top: -6px; width: 68px; height: 68px; border-radius: 50%; background: var(--yellow); border: 14px solid var(--ink); box-shadow: 0 0 48px 10px rgba(255, 212, 59, 0.75); }
+      /* icon backgrounds */
+      .icon { background: radial-gradient(circle at 30% 20%, #ffe066, var(--orange) 70%); }
+      .icon.frame::before { content: ''; position: absolute; inset: 0; border: 7% solid var(--ink); border-radius: 22%; }
+      .sparkle { position: absolute; font-size: 1em; color: #fff; -webkit-text-stroke: 0.06em var(--ink); paint-order: stroke fill; }
+    </style>
+  </head>
+  <body>
+    <div id="stage" class="stage"></div>
+    <script>
+      const q = new URLSearchParams(location.search);
+      const kind = q.get('kind');
+      const bg = q.get('bg');
+      const W = innerWidth, H = innerHeight;
+      const stage = document.getElementById('stage');
+      const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
+      const bot = (scale, x, y) => {
+        const b = el('bot', '<div class="ear l"></div><div class="ear r"></div><div class="body"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div><div class="mouth"></div><div class="antenna"></div><div class="bulb"></div>');
+        b.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        return b;
+      };
+      const title = (size, cls, tagline = true) => {
+        const t = el('title ' + cls, `<b>Vibe</b><b>Tycoon</b>${tagline ? '<small>prompt · test · ship · repeat</small>' : ''}`);
+        t.style.setProperty('--s', size + 'px');
+        return t;
+      };
+      const background = (cls = 'dim') => { const b = el('bg ' + cls); b.style.backgroundImage = `url(${bg})`; stage.append(b); };
+
+      switch (kind) {
+        case 'logo': {
+          // transparent: just the title, for Steam's library logo
+          stage.style.background = 'transparent';
+          const t = title(H * 0.36, '');
+          t.style.left = '50%'; t.style.top = '50%'; t.style.transform = 'translate(-50%, -50%)';
+          stage.append(t);
+          break;
+        }
+        case 'background': {
+          background('blur');
+          break;
+        }
+        case 'hero': {
+          // 3840×1240: art full bleed, title on the left third, mascot peeking from the right
+          background('dim');
+          const t = title(H * 0.3, 'left');
+          t.style.left = W * 0.05 + 'px'; t.style.top = '50%'; t.style.transform = 'translateY(-50%)';
+          stage.append(t);
+          stage.append(bot((H * 0.8) / 560, W - H * 0.9, H * 0.24));
+          break;
+        }
+        case 'landscape': {
+          // header 920×430, main 1232×706, library header: title centred low, mascot bottom-right
+          background('dim');
+          // title on the left two thirds, mascot on the right, nothing overlapping
+          const s = Math.min(W * 0.135, H * 0.3);
+          const t = title(s, 'left');
+          t.style.left = W * 0.05 + 'px'; t.style.top = '50%'; t.style.transform = 'translateY(-50%)';
+          stage.append(t);
+          stage.append(bot((H * 0.68) / 560, W - H * 0.66, H * 0.36));
+          break;
+        }
+        case 'small': {
+          // 462×174: there is room for the name and nothing else
+          background('dim');
+          const t = title(H * 0.42, 'row', false);
+          t.style.left = '50%'; t.style.top = '50%'; t.style.transform = 'translate(-50%, -50%)';
+          stage.append(t);
+          break;
+        }
+        case 'portrait': {
+          // 748×896 / 600×900: title on top, mascot big at the bottom
+          background('dim');
+          const t = title(W * 0.2, '');
+          t.style.left = '50%'; t.style.top = H * 0.06 + 'px'; t.style.transform = 'translateX(-50%)';
+          stage.append(t);
+          stage.append(bot((W * 0.6) / 560, W * 0.2, H * 0.54));
+          break;
+        }
+        case 'feature': {
+          // Google Play 1024×500
+          background('dim');
+          const t = title(H * 0.3, 'left');
+          t.style.left = W * 0.06 + 'px'; t.style.top = '50%'; t.style.transform = 'translateY(-50%)';
+          stage.append(t);
+          stage.append(bot((H * 0.9) / 560, W - H * 0.95, H * 0.14));
+          break;
+        }
+        case 'icon': {
+          // square, full bleed (the stores round the corners themselves)
+          stage.classList.add('icon');
+          if (q.get('frame')) stage.classList.add('frame');
+          const s = (W * 0.74) / 520;
+          stage.append(bot(s, (W - 520 * s) / 2, (H - 560 * s) / 2 + H * 0.02));
+          const sp = el('sparkle', '✦'); sp.style.left = '12%'; sp.style.top = '10%'; sp.style.fontSize = W * 0.12 + 'px'; stage.append(sp);
+          const sp2 = el('sparkle', '✦'); sp2.style.right = '12%'; sp2.style.top = '18%'; sp2.style.fontSize = W * 0.07 + 'px'; stage.append(sp2);
+          break;
+        }
+      }
+      document.fonts.ready.then(() => (document.body.dataset.ready = '1'));
+    </script>
+  </body>
+</html>

@@ -308,6 +308,7 @@ export class World {
     private hooks: WorldHooks,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.info.autoReset = false;
     // if the GPU drops the context (tab switch, resize storm), let three restore it instead of going black
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
@@ -1211,14 +1212,16 @@ export class World {
       let dt = (now - this.last) / 1000;
       this.last = now;
       this.perfFrames++;
+      // three resets its counters per render pass, and the body-cam pass runs last: count a whole frame ourselves
+      const info = this.renderer.info;
       if (now - this.perfSince >= 1000) {
-        const info = this.renderer.info.render;
         this.perf.fps = Math.round((this.perfFrames * 1000) / (now - this.perfSince));
-        this.perf.calls = info.calls;
-        this.perf.triangles = info.triangles;
+        this.perf.calls = info.render.calls;
+        this.perf.triangles = info.render.triangles;
         this.perfFrames = 0;
         this.perfSince = now;
       }
+      info.reset();
       if (dt > 0.25) {
         // the tab was in the background: let the bots catch up quietly
         this.fastForward(Math.min(dt, 2 * 3600));
