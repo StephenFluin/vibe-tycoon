@@ -751,8 +751,14 @@ export class App implements OnDestroy {
           : `⌨️ Coding onto your laptop… ${load}. Mash SPACE to type faster.`;
       }
       if (g.station === 'test') {
+        if (full && lap.builds >= 1 && !g.conveyor)
+          return '💻 Laptop full of tested builds! Carry them to SHIP (press 4).';
         if (g.inbox > 0.5 && g.counts.tester === 0)
           return '🧪 Testing… mash SPACE! Tested builds hop back onto your laptop.';
+        if (g.inbox > 0.5) {
+          // builds load the instant they exist; the wait is the gremlins still testing
+          return `🧪 Gremlins are still testing ${fmt(Math.floor(g.inbox))}… each build hops onto your laptop as it finishes. Mash SPACE to help.`;
+        }
         if (lap.builds >= 1 && !g.conveyor)
           return '💻 Tested builds loaded. Carry them to SHIP (press 4).';
       }
