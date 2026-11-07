@@ -55,6 +55,31 @@ const WORKING: Record<StationId, string> = {
 };
 
 const MAX_AWAY_SECONDS = 3600;
+
+/** Everyone on the project, in order of appearance. It is a small team. */
+const CREDITS = [
+  'Chief Vibe Officer',
+  'Lead Prompt Whisperer',
+  'Head of Monkeys',
+  'Gremlin Wrangler',
+  'Drone Air Traffic Control',
+  'Director of Laptop Carrying',
+  'Wi-Fi Password Custodian',
+  'Senior Rubber Duck Liaison',
+  'Principal Div Centerer',
+  'RLHF Thumb Operator',
+  'VP of Yoga Ball Kicking',
+  'Light Bulb Changer (C-Grade)',
+  'Cat Boop Coordinator',
+  'Executive Pizza Box Stacker',
+  'Caffeine Tolerance Consultant',
+  'Minister of Moving Day',
+  'Investor Collision Specialist',
+  'Sky-Deck Helipad Painter',
+  'Person Who Named It "Vibe Tower"',
+  'Stunt Double for the Rocket',
+];
+const CREDIT_SECONDS = 1.9;
 const SETTINGS_KEY = 'vibe-tycoon-settings';
 
 @Component({
@@ -724,6 +749,28 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
         </div>
       }
 
+      @if (credit() !== null) {
+        <div class="credits">
+          @for (c of [credit()!]; track c) {
+            <div class="credit">
+              @if (c < 0) {
+                <small>you shipped</small>
+                <h2>The Last App</h2>
+                <b>roll credits</b>
+              } @else if (c < creditRoles.length) {
+                <small>{{ creditRoles[c] }}</small>
+                <h2>Stephen Fluin</h2>
+              } @else {
+                <small>and</small>
+                <h2>every single bot</h2>
+                <b>thank you for vibing</b>
+              }
+            </div>
+          }
+          <button class="go skip" (click)="finishCredits()">Skip ⏭</button>
+        </div>
+      }
+
       @if (showWin()) {
         <div class="modal">
           <div class="sheet finale">
@@ -778,6 +825,10 @@ export class App implements OnDestroy {
   /** whether the mouse was locked when the shop opened, so closing it can grab the mouse again */
   private relock = false;
   protected readonly showWin = signal(false);
+  /** -1: title card; 0..n: a role; null: not rolling */
+  protected readonly credit = signal<number | null>(null);
+  protected readonly creditRoles = CREDITS;
+  private creditTimer?: ReturnType<typeof setInterval>;
   protected readonly showComplete = signal(false);
   protected readonly showTrophies = signal(false);
   protected readonly confirmReset = signal(false);
@@ -944,8 +995,8 @@ export class App implements OnDestroy {
         break;
       }
       case 'win':
-        this.showWin.set(true);
         this.save();
+        this.startCredits();
         break;
       case 'alltrophies':
         this.showComplete.set(true);
@@ -1168,6 +1219,26 @@ export class App implements OnDestroy {
     this.showTrophies.set(false);
     this.showSettings.set(false);
     (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /** Roll the credits: the parade in the world, the roles up here, then the win screen. */
+  private startCredits() {
+    this.closeMenus();
+    this.world?.startParade();
+    this.credit.set(-1);
+    this.creditTimer = setInterval(() => {
+      const next = (this.credit() ?? -1) + 1;
+      if (next >= CREDITS.length + 1) this.finishCredits();
+      else this.credit.set(next);
+    }, CREDIT_SECONDS * 1000);
+  }
+
+  protected finishCredits() {
+    if (this.creditTimer) clearInterval(this.creditTimer);
+    this.creditTimer = undefined;
+    this.credit.set(null);
+    this.world?.stopParade();
+    this.showWin.set(true);
   }
 
   /** The ~ console: a little grey box at the bottom that takes code words. */

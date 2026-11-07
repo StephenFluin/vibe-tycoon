@@ -1533,3 +1533,69 @@ small {
   opacity: 1;
   color: #e8590c;
 }
+
+/* ------------------------------------------------------------ credits */
+
+.credits {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 70px;
+  background: linear-gradient(to top, rgba(27, 27, 47, 0.85) 0%, rgba(27, 27, 47, 0) 45%);
+  pointer-events: none;
+}
+.credits .credit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: #fff;
+  animation: credit 1.9s ease-in-out forwards;
+}
+.credits small {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--yellow);
+  opacity: 1;
+}
+.credits h2 {
+  margin: 4px 0;
+  font-size: 54px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  -webkit-text-stroke: 8px var(--ink);
+  paint-order: stroke fill;
+}
+.credits b {
+  font-size: 18px;
+  opacity: 0.9;
+}
+.credits .skip {
+  position: absolute;
+  right: 16px;
+  bottom: 56px;
+  margin: 0;
+  pointer-events: auto;
+}
+@keyframes credit {
+  0% {
+    opacity: 0;
+    translate: 0 24px;
+  }
+  15%,
+  80% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -16px;
+  }
+}

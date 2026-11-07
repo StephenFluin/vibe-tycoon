@@ -251,6 +251,12 @@ export class World {
   private bodyFrame = document.createElement('div');
   /** while the cheat console has the keyboard, the world ignores it */
   typing = false;
+  /** the end-of-game parade: the camera is ours, the player's is not */
+  private parade: {
+    group: THREE.Group;
+    marchers: { prop: Prop; speed: number; y: number; bob: number }[];
+  } | null = null;
+  private paradeBurst = 0;
   /** which keys do what; the settings menu can change them */
   binds: Binds = { ...DEFAULT_BINDS };
 
@@ -778,6 +784,79 @@ export class World {
     this.walkTo(st.spot.clone(), st);
   }
 
+  // ---------------------------------------------------------------- the credits parade
+
+  /** Everyone who works here marches past the camera. Loops until stopParade(). */
+  startParade() {
+    if (this.parade) return;
+    this.releaseMouse();
+    this.target = null;
+    this.keys.clear();
+    const group = new THREE.Group();
+    const marchers: { prop: Prop; speed: number; y: number; bob: number }[] = [];
+    const lineup: (() => Prop)[] = [];
+    for (let i = 0; i < 5; i++) lineup.push(coderBot);
+    for (let i = 0; i < 4; i++) lineup.push(testerBot);
+    lineup.push(roombaCat);
+    for (let i = 0; i < 4; i++) lineup.push(droneBot);
+    lineup.push(investor);
+    for (let i = 0; i < 3; i++) lineup.push(coderBot, testerBot);
+    // and you, bringing up the rear
+    const you = new PlayerRig();
+    you.setImplants(this.game.implants);
+    const spacing = 2.4;
+    lineup.forEach((make, i) => {
+      const prop = make();
+      const flying = make === droneBot;
+      prop.group.position.set(-6 - i * spacing, flying ? 2.6 : 0, 1.2);
+      prop.group.rotation.y = Math.PI / 2;
+      prop.group.scale.setScalar(make === roombaCat ? 1.3 : 1);
+      group.add(prop.group);
+      marchers.push({ prop, speed: 2.4, y: flying ? 2.6 : 0, bob: Math.random() * 6 });
+    });
+    you.root.position.set(-6 - lineup.length * spacing, 0, 1.2);
+    you.root.rotation.y = Math.PI / 2;
+    group.add(you.root);
+    marchers.push({
+      prop: { group: you.root, update: (dt) => you.update(dt, 'walk', 0) },
+      speed: 2.4,
+      y: 0,
+      bob: 0,
+    });
+    this.scene.add(group);
+    this.parade = { group, marchers };
+    // a fixed seat for the show: a little back from centre, looking across the office
+    this.pos.set(0, 0, 7.4);
+    this.yaw = 0;
+    this.pitch = -0.08;
+    this.game.station = null;
+  }
+
+  stopParade() {
+    if (!this.parade) return;
+    this.scene.remove(this.parade.group);
+    this.parade = null;
+  }
+
+  private updateParade(dt: number) {
+    const p = this.parade!;
+    const span = (p.marchers.length + 4) * 2.4;
+    for (const m of p.marchers) {
+      const g = m.prop.group;
+      g.position.x += m.speed * dt;
+      // wrap round the back so the parade never ends
+      if (g.position.x > 12) g.position.x -= span;
+      g.position.y = m.y + (m.y > 0 ? Math.sin(this.t * 2 + m.bob) * 0.25 : 0);
+      m.prop.update(dt, this.t, 1);
+    }
+    // confetti, continuously, because this is a big deal
+    this.paradeBurst -= dt;
+    if (this.paradeBurst <= 0) {
+      this.paradeBurst = 0.35;
+      this.burst(-8 + Math.random() * 16, 4 + Math.random() * 2, -2 + Math.random() * 4, 14);
+    }
+  }
+
   /** Thumbs up or down on the model's answer (TRAIN mini-game). */
   judge(good: boolean) {
     const correct = this.game.judge(good);
@@ -861,6 +940,8 @@ export class World {
     r.setClearColor(this.sky);
     r.clear();
     r.render(this.scene, this.camera);
+    // during the credits the camera is not yours, so neither are the hands or the body-cam
+    if (this.parade) return;
     // hands go on top of everything, so they get a fresh depth buffer
     r.clearDepth();
     r.render(this.hands.scene, this.hands.camera);
@@ -942,7 +1023,8 @@ export class World {
   private update(dt: number) {
     const g = this.game;
     this.t += dt;
-    this.pose = this.updatePlayer(dt);
+    this.pose = this.parade ? 'idle' : this.updatePlayer(dt);
+    if (this.parade) this.updateParade(dt);
     g.tick(dt);
     this.handleEvents();
 
