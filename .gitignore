@@ -43,3 +43,5 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 /release
+# generated at build start by tools/stamp.js
+/src/app/version.ts

@@ -1,5 +1,6 @@
 # Builds the desktop shells. A real .dmg can only be made on macOS, so this runs there;
-# push a tag like v32.1.9 (or run it by hand) and download the installers from the run.
+# push a tag like v32.1 (or run it by hand) and download the installers from the run. The patch
+# number is stamped from the build's start time by tools/stamp.js, so every build is distinct.
 name: desktop builds
 
 on:

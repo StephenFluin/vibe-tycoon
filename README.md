@@ -53,6 +53,13 @@ Plays the game headless with three kinds of simulated player (active, casual, id
 long each takes to finish. The active bot shops faster than a person, so aim for it to land around
 27 minutes for a ~30 minute human playthrough.
 
+## Versioning
+
+`package.json` holds `MAJOR.MINOR.0`. Every build (`npm start`, `npm run build`, the `dist:*` scripts)
+runs `tools/stamp.js` first, which sets the patch to the build's local start time, `YYYYMMDDHHmm`, e.g.
+`32.1.202611072132`, and writes it to the generated `src/app/version.ts` (shown in Settings, baked into
+the Electron and Tauri bundles). Bump major/minor by hand; the patch takes care of itself.
+
 ## Desktop builds
 
 The game is a static site; `desktop/main.js` is a minimal Electron shell around `dist/`.

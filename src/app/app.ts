@@ -32,7 +32,7 @@ import { Music, MusicMode } from './game/music';
 import { Game, GameEvent, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
 import { Sfx } from './game/sfx';
 import { BIND_LABELS, Binds, DEFAULT_BINDS, World } from './game/world';
-import { version } from '../../package.json';
+import { VERSION } from './version';
 
 interface Toast {
   id: number;
@@ -877,7 +877,7 @@ export class App implements OnDestroy {
   protected readonly qty = signal<Qty>(1);
 
   protected readonly stages = STAGE_UI;
-  protected readonly version = version;
+  protected readonly version = VERSION;
   /** what each station's speed counts */
   protected readonly unitOf: Record<Stage, string> = {
     code: 'built',

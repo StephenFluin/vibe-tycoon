@@ -1,6 +1,6 @@
 [package]
 name = "vibe-tycoon"
-version = "32.1.10"
+version = "32.1.0"
 description = "Vibe Tycoon: a first-person incremental game about the AI era."
 authors = ["Stephen Fluin"]
 edition = "2021"
