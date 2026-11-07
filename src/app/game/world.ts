@@ -329,7 +329,7 @@ export class World {
   /** while the cheat console has the keyboard, the world ignores it */
   typing = false;
   /** the soft lock, when pointer lock is not available: where the cursor was last seen */
-  private soft: { x: number; y: number; warping: boolean } | null = null;
+  private soft: { x: number; y: number; warping: boolean; hidAt: number } | null = null;
   private tauri?: Promise<{
     win: TauriWindow;
     LogicalPosition: new (x: number, y: number) => unknown;
@@ -1403,7 +1403,7 @@ export class World {
 
   private softGrab() {
     const r = this.canvas.getBoundingClientRect();
-    this.soft = { x: r.left + r.width / 2, y: r.top + r.height / 2, warping: false };
+    this.soft = { x: r.left + r.width / 2, y: r.top + r.height / 2, warping: false, hidAt: 0 };
     this.locked = true;
     document.body.classList.add('softlock');
     this.overlay.dataset['locked'] = 'true';
@@ -1427,6 +1427,12 @@ export class World {
     s.x = e.clientX;
     s.y = e.clientY;
     if (dx || dy) this.look(-dx * LOCKED_LOOK, -dy * LOCKED_LOOK);
+    // the webview may bring the OS cursor back as it sets its own; hide it again now and then
+    const now = performance.now();
+    if (now - s.hidAt > 1000) {
+      s.hidAt = now;
+      void this.tauriWindow().then((t) => void t?.win.setCursorVisible(false));
+    }
     // keep the invisible cursor away from the window edges, or the deltas stop
     const r = this.canvas.getBoundingClientRect();
     const cx = r.left + r.width / 2;

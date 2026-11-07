@@ -171,10 +171,14 @@ kbd {
   inset: 0;
 }
 
-/* mouse-look without pointer lock (Tauri on macOS): the cursor is still there, so hide it */
+/* mouse-look without pointer lock (Tauri on macOS): the cursor is still there, so hide it.
+   WebKit paints `cursor: none` as a tiny speck, so use a fully transparent image instead. */
 body.softlock,
 body.softlock * {
-  cursor: none !important;
+  cursor:
+    url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAADUlEQVR4nGNgGAUgAAABCAABgukLHQAAAABJRU5ErkJggg==')
+      4 4,
+    none !important;
 }
 
 /* eye implants change what the world looks like */
