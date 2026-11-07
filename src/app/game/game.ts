@@ -44,6 +44,7 @@ export type GameEvent =
   | { kind: 'carry'; what: 'pickup' | 'drop'; amount: number }
   | { kind: 'coffee' }
   | { kind: 'bulb'; minutes: number }
+  | { kind: 'alltrophies' }
   | { kind: 'win' };
 
 const PRODUCER_BY_ID = Object.fromEntries(PRODUCERS.map((p) => [p.id, p])) as Record<
@@ -123,6 +124,8 @@ export class Game {
   cheated = false;
   won = false;
   wonAt = 0;
+  /** play time at which the last trophy landed (0 = not yet) */
+  allTrophiesAt = 0;
 
   incident: { stage: Stage; text: string; fix: number; ttl: number } | null = null;
   vc: { x: number; z: number; ttl: number } | null = null;
@@ -623,6 +626,10 @@ export class Game {
       this.achieved.add(a.id);
       this.events.push({ kind: 'achievement', id: a.id });
     }
+    if (!this.allTrophiesAt && this.achieved.size >= ACHIEVEMENTS.length) {
+      this.allTrophiesAt = this.time;
+      this.events.push({ kind: 'alltrophies' });
+    }
   }
 
   // ---------------------------------------------------------------- shop
@@ -775,6 +782,7 @@ export class Game {
       won: this.won,
       cheated: this.cheated,
       wonAt: this.wonAt,
+      allTrophiesAt: this.allTrophiesAt,
       savedAt: Date.now(),
     });
   }
@@ -811,6 +819,7 @@ export class Game {
       this.won = !!d.won;
       this.cheated = !!d.cheated;
       this.wonAt = d.wonAt ?? 0;
+      this.allTrophiesAt = d.allTrophiesAt ?? 0;
       this.nextIncident = this.time + 60;
       this.nextVc = this.time + 30;
       this.recalc();

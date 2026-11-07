@@ -539,6 +539,34 @@ const MAX_AWAY_SECONDS = 3600;
         </div>
       }
 
+      @if (showComplete()) {
+        <div class="modal">
+          <div class="sheet finale gold">
+            <h1>🏆 Every. Single. Trophy.</h1>
+            <p>
+              All {{ achievements.length }} of them. You booped the cat, you changed the bulb, you
+              kicked the yoga ball more than was strictly necessary. The trophy case is full.
+            </p>
+            <div class="bigtime">
+              <small>playtime at the last trophy</small>
+              <b>{{ fmtTime(game.allTrophiesAt) }}</b>
+            </div>
+            <div class="stats">
+              @for (st of finalStats(); track st[0]) {
+                <div>
+                  <b>{{ st[1] }}</b
+                  ><small>{{ st[0] }}</small>
+                </div>
+              }
+            </div>
+            <button class="go" (click)="showComplete.set(false)">Flex later</button>
+            <button class="go ghost" (click)="showComplete.set(false); showTrophies.set(true)">
+              Admire the case
+            </button>
+          </div>
+        </div>
+      }
+
       @if (showTrophies()) {
         <div class="modal" (click)="showTrophies.set(false)">
           <div class="sheet wide" (click)="$event.stopPropagation()">
@@ -571,25 +599,26 @@ const MAX_AWAY_SECONDS = 3600;
 
       @if (showWin()) {
         <div class="modal">
-          <div class="sheet">
+          <div class="sheet finale">
             <h1>🌌 You shipped The Last App</h1>
             <p>
               Every app that will ever be needed now exists. The bots high-five. The Omnimodel says
               "nice". You close the laptop.
             </p>
+            <div class="bigtime">
+              <small>total playtime</small>
+              <b>{{ fmtTime(game.wonAt) }}</b>
+              @if (game.cheated) {
+                <small>(with a little help from the ~ console)</small>
+              }
+            </div>
             <div class="stats">
-              <div>
-                <b>{{ fmtTime(game.wonAt) }}</b
-                ><small>time</small>
-              </div>
-              <div>
-                <b>{{ fmt(game.apps) }}</b
-                ><small>apps shipped</small>
-              </div>
-              <div>
-                <b>{{ game.achieved.size }}/{{ achievements.length }}</b
-                ><small>trophies</small>
-              </div>
+              @for (st of finalStats(); track st[0]) {
+                <div>
+                  <b>{{ st[1] }}</b
+                  ><small>{{ st[0] }}</small>
+                </div>
+              }
             </div>
             <p>Humanity's to-do list: ✅ done. You may now touch grass.</p>
             <button class="go" (click)="showWin.set(false)">Keep vibing</button>
@@ -622,6 +651,7 @@ export class App implements OnDestroy {
   /** whether the mouse was locked when the shop opened, so closing it can grab the mouse again */
   private relock = false;
   protected readonly showWin = signal(false);
+  protected readonly showComplete = signal(false);
   protected readonly showTrophies = signal(false);
   protected readonly confirmReset = signal(false);
   protected readonly muted = signal(this.sfx.muted);
@@ -752,6 +782,10 @@ export class App implements OnDestroy {
       }
       case 'win':
         this.showWin.set(true);
+        this.save();
+        break;
+      case 'alltrophies':
+        this.showComplete.set(true);
         this.save();
         break;
     }
@@ -928,6 +962,21 @@ export class App implements OnDestroy {
     if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
     if (this.mouseLook()) return '🖱️ Mouse-look on. Tab opens the shop, Esc frees the cursor.';
     return '🖱️ Click the world to look around with the mouse. WASD to walk · Tab for the shop.';
+  }
+
+  /** The numbers on the end-of-game screens. */
+  protected finalStats(): [string, string][] {
+    const g = this.game;
+    return [
+      ['apps shipped', fmt(g.apps)],
+      ['cash earned', '$' + fmt(g.lifetime)],
+      ['trophies', `${g.achieved.size}/${ACHIEVEMENTS.length}`],
+      ['hq', VENUES[g.venue].name],
+      ['model', g.model.name],
+      ['carried by hand', fmt(g.stats.carried)],
+      ['walked', fmt(g.stats.meters) + ' m'],
+      ['cat boops', String(g.stats.boops)],
+    ];
   }
 
   protected mouseLook(): boolean {

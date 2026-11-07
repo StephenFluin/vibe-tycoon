@@ -1076,8 +1076,41 @@ small {
 }
 .stats {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin: 12px 0;
+}
+.finale .stats div {
+  flex: 1 1 calc(25% - 10px);
+  min-width: 100px;
+}
+.finale .stats b {
+  font-size: 16px;
+}
+.bigtime {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 10px 0 4px;
+  padding: 14px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 18px;
+  rotate: 0.6deg;
+}
+.bigtime b {
+  font-size: 54px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--yellow);
+}
+.bigtime small {
+  opacity: 0.8;
+  color: #fff;
+}
+.sheet.gold {
+  background: linear-gradient(160deg, #fff3bf, #ffe066 60%, #ffd43b);
 }
 .stats div {
   flex: 1;
