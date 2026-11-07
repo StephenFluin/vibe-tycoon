@@ -122,6 +122,7 @@ export class World {
   private resizeObserver: ResizeObserver;
   private raf = 0;
   private last = 0;
+  private lastFrameError = 0;
   private t = 0;
   private refreshIn = 0;
   private disposers: (() => void)[] = [];
@@ -221,6 +222,14 @@ export class World {
     private hooks: WorldHooks,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    // if the GPU drops the context (tab switch, resize storm), let three restore it instead of going black
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      console.warn('[vibe] WebGL context lost; waiting for it to come back');
+    });
+    canvas.addEventListener('webglcontextrestored', () =>
+      console.warn('[vibe] WebGL context restored'),
+    );
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -747,7 +756,12 @@ export class World {
   }
 
   grabMouse() {
-    if (!this.locked) void this.canvas.requestPointerLock();
+    if (this.locked) return;
+    // Chrome refuses a re-lock for a moment after Esc; that is fine, just not worth an error
+    try {
+      const result = this.canvas.requestPointerLock() as unknown;
+      if (result instanceof Promise) result.catch(() => {});
+    } catch {}
   }
 
   releaseMouse() {
@@ -767,8 +781,16 @@ export class World {
         this.fastForward(Math.min(dt, 2 * 3600));
         dt = 0.016;
       }
-      this.update(dt);
-      this.render();
+      // one bad frame must never take the whole game down with it
+      try {
+        this.update(dt);
+        this.render();
+      } catch (err) {
+        if (now - this.lastFrameError > 2000) {
+          this.lastFrameError = now;
+          console.error('[vibe] frame failed', err);
+        }
+      }
     };
     this.raf = requestAnimationFrame(frame);
   }

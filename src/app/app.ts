@@ -93,8 +93,8 @@ const MAX_AWAY_SECONDS = 3600;
                 <i class="badge">{{ deals() }}</i>
               }
             </button>
-            <button class="tool" (click)="showTrophies.set(true)" title="Trophies">
-              🏆 {{ game.achieved.size }}/{{ achievements.length }}
+            <button class="tool" (click)="showTrophies.set(true)" title="Trophies (T)">
+              🏆 {{ game.achieved.size }}/{{ achievements.length }} <kbd>T</kbd>
             </button>
             <button
               class="tool"
@@ -537,7 +537,10 @@ const MAX_AWAY_SECONDS = 3600;
       @if (showTrophies()) {
         <div class="modal" (click)="showTrophies.set(false)">
           <div class="sheet wide" (click)="$event.stopPropagation()">
-            <h1>🏆 Trophies {{ game.achieved.size }}/{{ achievements.length }}</h1>
+            <h1>
+              🏆 Trophies {{ game.achieved.size }}/{{ achievements.length }}
+              <small class="shortcut"><kbd>T</kbd> toggles · <kbd>Esc</kbd> closes</small>
+            </h1>
             <p>
               Each trophy makes every app worth +{{ trophyBonus }}% more. Currently +{{
                 game.achieved.size * trophyBonus
@@ -695,8 +698,13 @@ export class App implements OnDestroy {
     if (e.code === 'Tab') {
       e.preventDefault();
       if (!e.repeat) this.toggleShop();
-    } else if (e.code === 'Escape' && this.shopOpen() && !this.mouseLook()) {
-      this.toggleShop();
+    } else if (e.code === 'KeyT' && !e.repeat) {
+      this.showTrophies.update((v) => !v);
+      if (this.showTrophies()) this.world?.releaseMouse();
+    } else if (e.code === 'Escape') {
+      if (this.showTrophies()) this.showTrophies.set(false);
+      else if (this.showWin()) this.showWin.set(false);
+      else if (this.shopOpen() && !this.mouseLook()) this.toggleShop();
     }
   };
 
