@@ -403,8 +403,10 @@ export function coderBot(): Prop {
   ];
   body.add(...arms);
   g.add(body);
-  g.add(box(0.5, 0.04, 0.34, mat(0x343a55), 0, 0.3, 0.55)); // laptop
-  const lid = box(0.5, 0.32, 0.04, mat(0x343a55), 0, 0.46, 0.72);
+  // the laptop sits right under its nose, keyboard nearest the monkey, lid at the far edge
+  g.add(box(0.5, 0.06, 0.34, mat(0x495057), 0, 0.31, 0.4)); // laptop base
+  g.add(box(0.4, 0.01, 0.2, mat(0x1b1b2f), 0, 0.345, 0.37)); // keys
+  const lid = box(0.5, 0.32, 0.04, mat(0x343a55), 0, 0.47, 0.56);
   lid.rotation.x = 0.25;
   g.add(lid);
   // a tiny version of the main screen: the same chat, scrolling at its own pace
@@ -414,7 +416,7 @@ export function coderBot(): Prop {
     new THREE.PlaneGeometry(0.44, 0.26),
     new THREE.MeshBasicMaterial({ map: chat, side: THREE.DoubleSide }),
   );
-  tiny.position.set(0, 0.46, 0.741);
+  tiny.position.set(0, 0.47, 0.581);
   tiny.rotation.x = 0.25;
   g.add(tiny);
   const seed = Math.random() * 10;
