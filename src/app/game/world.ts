@@ -42,7 +42,6 @@ import {
   CoffeeProp,
   coffeeMachine,
   droneBot,
-  partyHat,
   fire,
   gpuRack,
   investor,
@@ -192,6 +191,23 @@ type TauriWindow = {
   setCursorPosition(p: unknown): Promise<void>;
 };
 
+/**
+ * A block of identical marchers in the credits, drawn with instancing: one draw call per body part
+ * however many you bought, so the parade can be exactly your head-count.
+ */
+interface Herd {
+  root: THREE.Group;
+  parts: { mesh: THREE.InstancedMesh; local: THREE.Matrix4 }[];
+  hats: { mesh: THREE.InstancedMesh; local: THREE.Matrix4; who: number[] } | null;
+  n: number;
+  /** x of the front rank before any travel; ranks step back from here */
+  x0: number;
+  /** hover height for drones, 0 for walkers */
+  y: number;
+  scale: Float32Array;
+  bob: Float32Array;
+}
+
 const DRAG_LOOK = 0.005;
 const LOCKED_LOOK = 0.0022;
 const MAX_PITCH = 1.25;
@@ -326,6 +342,11 @@ export class World {
     camera: THREE.PerspectiveCamera;
     group: THREE.Group;
     marchers: { prop: Prop; y: number; bob: number }[];
+    herds: Herd[];
+    /** how far everyone has walked so far */
+    travel: number;
+    /** x of the last marcher at the start: when it has crossed the frame, the parade is over */
+    tail: number;
     speed: number;
     falls: THREE.Texture;
     mist: THREE.BufferGeometry;
@@ -1071,20 +1092,28 @@ export class World {
       scene.add(c);
     }
 
-    // the parade: everyone you own, five abreast, in the order you hired them
+    // the parade: everyone you own, five abreast, in the order you hired them. The head-count is
+    // exact: each kind is one instanced herd, so a thousand monkeys cost the same draw calls as one.
     const group = new THREE.Group();
     const marchers: { prop: Prop; y: number; bob: number }[] = [];
+    const herds: Herd[] = [];
     const counts = this.game.counts;
-    // every rank marches in a different HQ's colours, so a long line is a rainbow
-    const roster: [(p: BotPalette) => Prop, number, number, number][] = [
-      [coderBot, Math.min(counts.coder, 40), 0, 1.28],
-      [testerBot, Math.min(counts.tester, 40), 0, 1.0],
-      [droneBot, Math.min(counts.drone, 40), 3, 0.3],
+    const roster: [(p: BotPalette) => Prop, BotKind, number, number, number][] = [
+      [coderBot, 'coder', Math.floor(counts.coder), 0, 1.28],
+      [testerBot, 'tester', Math.floor(counts.tester), 0, 1.0],
+      [droneBot, 'drone', Math.floor(counts.drone), 3, 0.3],
     ];
-    const HATS = [0xff6b6b, 0xffd43b, 0x4dabf7, 0xcc5de8, 0x51cf66];
     let rank = 0;
     const RANK = 1.5;
     let x = -14;
+    for (const [make, kind, n, y, hatY] of roster) {
+      if (n <= 0) continue;
+      const herd = this.buildHerd(make, kind, n, y, hatY, x, rank);
+      group.add(herd.root);
+      herds.push(herd);
+      x -= Math.floor(n / 5) * RANK + 4;
+      rank += Math.ceil(n / 5) + 1;
+    }
     const place = (make: () => Prop, y: number, scale = 1) => {
       const prop = make();
       prop.group.position.set(x, y, 0);
@@ -1094,29 +1123,6 @@ export class World {
       marchers.push({ prop, y, bob: Math.random() * 6 });
       return prop;
     };
-    for (const [make, n, y, hatY] of roster) {
-      for (let k = 0; k < n; k++) {
-        const col = k % 5;
-        const look = BOT_PALETTES[(rank + Math.floor(k / 5)) % BOT_PALETTES.length];
-        const prop = place(
-          () => make(look),
-          y + (y ? (col % 2) * 0.6 : 0),
-          0.9 + Math.random() * 0.25,
-        );
-        prop.group.position.z = (col - 2) * 1.1;
-        // about a third of them found a party hat
-        if (Math.random() < 0.35) {
-          const hat = partyHat(HATS[(k + rank) % HATS.length]);
-          hat.position.set(0.12, hatY, 0);
-          prop.group.add(hat);
-        }
-        if (col === 4) x -= RANK;
-      }
-      if (n > 0) {
-        x -= 4;
-        rank += Math.ceil(n / 5) + 1;
-      }
-    }
     // the cat, the investor if you ever met one, and you
     place(roombaCat, 0, 1.3);
     x -= 3;
@@ -1152,6 +1158,9 @@ export class World {
       camera,
       group,
       marchers,
+      herds,
+      travel: 0,
+      tail: x,
       speed,
       falls: foamTex,
       mist: mistGeo,
@@ -1172,17 +1181,134 @@ export class World {
     this.parade = null;
   }
 
+  /**
+   * One kind of bot, n of them, as instanced meshes. The prototype prop is built once in the
+   * default colours; each part becomes an InstancedMesh whose instance colours follow the HQ
+   * palette of its rank, so the ranks still come out as a rainbow.
+   */
+  private buildHerd(
+    make: (p: BotPalette) => Prop,
+    kind: BotKind,
+    n: number,
+    y: number,
+    hatY: number,
+    x0: number,
+    rank0: number,
+  ): Herd {
+    const HATS = [0xff6b6b, 0xffd43b, 0x4dabf7, 0xcc5de8, 0x51cf66];
+    const root = new THREE.Group();
+    const proto = make(BOT_PALETTES[2]);
+    proto.group.updateMatrixWorld(true);
+    const slots = BOT_PALETTES[2][kind] as number[];
+    const lookOf = (i: number) => BOT_PALETTES[(rank0 + Math.floor(i / 5)) % BOT_PALETTES.length];
+    const parts: Herd['parts'] = [];
+    const color = new THREE.Color();
+    proto.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const src = m.material as THREE.MeshStandardMaterial;
+      const base = src.color ? src.color.getHex() : 0xffffff;
+      const slot = slots.indexOf(base);
+      const mat = src.clone();
+      if (mat.color) mat.color.setHex(0xffffff);
+      const mesh = new THREE.InstancedMesh(m.geometry, mat, n);
+      mesh.castShadow = false;
+      mesh.frustumCulled = false;
+      for (let i = 0; i < n; i++) {
+        mesh.setColorAt(i, color.setHex(slot >= 0 ? (lookOf(i)[kind] as number[])[slot] : base));
+      }
+      parts.push({ mesh, local: m.matrixWorld.clone() });
+      root.add(mesh);
+    });
+    // about a third of them found a party hat
+    const who: number[] = [];
+    for (let i = 0; i < n; i++) if (Math.random() < 0.35) who.push(i);
+    let hats: Herd['hats'] = null;
+    if (who.length) {
+      const mesh = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(0.13, 0.34, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+        who.length,
+      );
+      mesh.castShadow = false;
+      mesh.frustumCulled = false;
+      who.forEach((i, k) => mesh.setColorAt(k, color.setHex(HATS[(i + rank0) % HATS.length])));
+      const local = new THREE.Matrix4()
+        .makeTranslation(0.12, hatY, 0)
+        .multiply(new THREE.Matrix4().makeRotationZ(-0.35))
+        .multiply(new THREE.Matrix4().makeTranslation(0, 0.17, 0));
+      hats = { mesh, local, who };
+      root.add(mesh);
+    }
+    const scale = new Float32Array(n);
+    const bob = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      scale[i] = 0.9 + Math.random() * 0.25;
+      bob[i] = Math.random() * 6;
+    }
+    const herd: Herd = { root, parts, hats, n, x0, y, scale, bob };
+    this.marchHerd(herd, 0, 0);
+    return herd;
+  }
+
+  private readonly herdMatrix = new THREE.Matrix4();
+  private readonly herdBase = new THREE.Matrix4();
+  private readonly herdPos = new THREE.Vector3();
+  private readonly herdScale = new THREE.Vector3();
+  private readonly herdQuat = new THREE.Quaternion();
+  private readonly herdEuler = new THREE.Euler();
+
+  /** Places every instance of a herd for this frame: ranks of five, a bob or a hop, a little sway. */
+  private marchHerd(h: Herd, travel: number, t: number) {
+    const {
+      herdMatrix: m,
+      herdBase: base,
+      herdPos: p,
+      herdScale: s,
+      herdQuat: q,
+      herdEuler: e,
+    } = this;
+    let hat = 0;
+    for (let i = 0; i < h.n; i++) {
+      const col = i % 5;
+      const row = Math.floor(i / 5);
+      const x = h.x0 - row * 1.5 + travel;
+      const y =
+        h.y > 0
+          ? h.y + (col % 2) * 0.6 + Math.sin(t * 2 + h.bob[i]) * 0.25
+          : Math.abs(Math.sin(t * 5 + h.bob[i])) * 0.05;
+      p.set(x, y, (col - 2) * 1.1);
+      s.setScalar(h.scale[i]);
+      e.set(0, Math.PI / 2, Math.sin(t * 2.5 + h.bob[i]) * 0.05);
+      q.setFromEuler(e);
+      base.compose(p, q, s);
+      for (const part of h.parts) part.mesh.setMatrixAt(i, m.multiplyMatrices(base, part.local));
+      if (h.hats && h.hats.who[hat] === i) {
+        h.hats.mesh.setMatrixAt(hat, m.multiplyMatrices(base, h.hats.local));
+        hat++;
+      }
+    }
+    for (const part of h.parts) {
+      part.mesh.instanceMatrix.needsUpdate = true;
+      if (part.mesh.instanceColor) part.mesh.instanceColor.needsUpdate = true;
+    }
+    if (h.hats) {
+      h.hats.mesh.instanceMatrix.needsUpdate = true;
+      if (h.hats.mesh.instanceColor) h.hats.mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
   private updateParade(dt: number) {
     const p = this.parade!;
-    let anyLeft = false;
+    p.travel += p.speed * dt;
+    for (const h of p.herds) this.marchHerd(h, p.travel, this.t);
     for (const m of p.marchers) {
       const g = m.prop.group;
       g.position.x += p.speed * dt;
-      if (g.position.x < 16) anyLeft = true;
       if (m.y > 0) g.position.y = m.y + Math.sin(this.t * 2 + m.bob) * 0.25;
       m.prop.update(dt, this.t, 1);
     }
-    p.done = !anyLeft;
+    p.done = p.tail + p.travel > 16;
     p.falls.offset.y += dt * 0.9;
     const pos = p.mist.attributes['position'] as THREE.BufferAttribute;
     for (let k = 0; k < pos.count; k++) {
