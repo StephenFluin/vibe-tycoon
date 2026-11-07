@@ -596,6 +596,8 @@ export class World {
       'ArrowRight',
     ]);
     on('keydown', (e) => {
+      // typing into the cheat console is not walking
+      if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
       if (moveKeys.has(e.code)) {
         this.keys.add(e.code);
         e.preventDefault();

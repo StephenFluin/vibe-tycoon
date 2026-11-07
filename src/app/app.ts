@@ -224,6 +224,24 @@ const MAX_AWAY_SECONDS = 3600;
           }
         </div>
 
+        @if (consoleOpen()) {
+          <form class="console" (submit)="runCheat($event)">
+            @for (line of consoleLog(); track $index) {
+              <div class="log">{{ line }}</div>
+            }
+            <label>
+              <span>&gt;</span>
+              <input
+                #cheat
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="type a code word… (help lists them, ~ closes)"
+              />
+            </label>
+          </form>
+        }
+
         <div class="ticker">
           <span class="badge">NEWS</span>
           @for (n of news(); track n.id) {
@@ -590,6 +608,9 @@ export class App implements OnDestroy {
   protected readonly news = signal([{ id: 0, text: NEWS[0].text }]);
   protected readonly showIntro = signal(true);
   protected readonly shopOpen = signal(false);
+  protected readonly consoleOpen = signal(false);
+  protected readonly consoleLog = signal<string[]>([]);
+  protected readonly consoleInput = viewChild<ElementRef<HTMLInputElement>>('cheat');
   /** whether the mouse was locked when the shop opened, so closing it can grab the mouse again */
   private relock = false;
   protected readonly showWin = signal(false);
@@ -662,6 +683,15 @@ export class App implements OnDestroy {
   }
 
   private readonly onKey = (e: KeyboardEvent) => {
+    if (e.code === 'Backquote') {
+      e.preventDefault();
+      if (!e.repeat) this.toggleConsole();
+      return;
+    }
+    if ((e.target as HTMLElement | null)?.tagName === 'INPUT') {
+      if (e.code === 'Escape') this.toggleConsole();
+      return;
+    }
     if (e.code === 'Tab') {
       e.preventDefault();
       if (!e.repeat) this.toggleShop();
@@ -881,6 +911,32 @@ export class App implements OnDestroy {
 
   protected toggleMouseLook() {
     this.world?.toggleMouseLook();
+  }
+
+  /** The ~ console: a little grey box at the bottom that takes code words. */
+  protected toggleConsole() {
+    const open = !this.consoleOpen();
+    this.consoleOpen.set(open);
+    if (open) {
+      this.world?.releaseMouse();
+      setTimeout(() => this.consoleInput()?.nativeElement.focus());
+    } else {
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
+  }
+
+  protected runCheat(e: Event) {
+    e.preventDefault();
+    const input = this.consoleInput()?.nativeElement;
+    if (!input) return;
+    const code = input.value.trim();
+    input.value = '';
+    if (!code) return;
+    let result = this.game.cheat(code);
+    if (code.toLowerCase() === 'fastforward') this.world?.fastForward(300);
+    if (result === null) result = `"${code}" is not a thing. Try "help".`;
+    else this.sfx.buy();
+    this.consoleLog.update((log) => [...log.slice(-3), `> ${code}`, result!]);
   }
 
   /** The shop needs the cursor, so opening it lets go of the mouse; closing it grabs it back. */

@@ -733,6 +733,47 @@ kbd {
   box-shadow: 0 1px 0 var(--ink);
 }
 
+/* the ~ console */
+.console {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 44px;
+  margin: 0;
+  padding: 8px 12px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: #e9ecef;
+  background: color-mix(in srgb, #495057 88%, transparent);
+  border: 2px solid #868e96;
+  border-radius: 10px;
+  pointer-events: auto;
+}
+.console .log {
+  opacity: 0.85;
+  white-space: pre-wrap;
+}
+.console label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.console span {
+  color: var(--yellow);
+  font-weight: 900;
+}
+.console input {
+  flex: 1;
+  font: inherit;
+  color: #fff;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.console input::placeholder {
+  color: #adb5bd;
+}
+
 .ticker {
   position: absolute;
   left: 0;

@@ -516,5 +516,21 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'bulbs', emoji: '🪜', name: 'Why Is It Always Me', desc: 'Change that tube five times. Call the landlord.', secret: true, check: (g) => g.stats.bulbs >= 5 },
   // the end
   { id: 'logoff', emoji: '🌌', name: 'Log Off', desc: 'Ship The Last App.', check: (g) => g.won },
-  { id: 'speedrun', emoji: '⏱️', name: 'Any% Speedrun', desc: 'Ship The Last App in under 25 minutes.', secret: true, check: (g) => g.won && g.wonAt < 25 * 60 },
+  { id: 'speedrun', emoji: '⏱️', name: 'Any% Speedrun', desc: 'Ship The Last App in under 25 minutes, without cheating.', secret: true, check: (g) => g.won && g.wonAt < 25 * 60 && !g.cheated },
+];
+
+/** Code words for the ~ console. Using any of them forfeits the speedrun trophy, nothing else. */
+// prettier-ignore
+export const CHEATS: { code: string; desc: string }[] = [
+  { code: 'vibecheck', desc: '1000× your cash' },
+  { code: 'rentcontrol', desc: 'move back to the previous office' },
+  { code: 'garageband', desc: 'move all the way back to the garage' },
+  { code: 'movingday', desc: 'move to the next office' },
+  { code: 'monkeybusiness', desc: '+25 of every bot' },
+  { code: 'bigbrain', desc: 'finish training the next model' },
+  { code: 'cyborg', desc: 'max out every implant' },
+  { code: 'pizzatime', desc: 'caffeine rush for ten minutes' },
+  { code: 'lightsout', desc: 'make the office light flicker now' },
+  { code: 'fastforward', desc: 'skip ahead five minutes' },
+  { code: 'help', desc: 'list the codes' },
 ];

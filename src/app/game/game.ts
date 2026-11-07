@@ -1,7 +1,9 @@
+import { fmt } from './format';
 import {
   ACHIEVEMENTS,
   AURA_PER_BRAIN,
   BELTS,
+  CHEATS,
   BULB_BONUS,
   BULB_FIX_SECONDS,
   BULB_LIFE,
@@ -118,6 +120,8 @@ export class Game {
   owned = new Set<string>();
   implants: Record<Track, number> = { fingers: 0, legs: 0, brain: 0, eyes: 0 };
   milestones = 0;
+  /** set by the ~ console; only the speedrun trophy cares */
+  cheated = false;
   won = false;
   wonAt = 0;
 
@@ -546,6 +550,62 @@ export class Game {
     return true;
   }
 
+  /**
+   * The ~ console. Returns what happened, or null for an unknown code. `fastforward` is
+   * handled by the world, since it needs to run the clock.
+   */
+  cheat(code: string): string | null {
+    const c = code.trim().toLowerCase();
+    if (c === 'help') return 'codes: ' + CHEATS.map((x) => x.code).join(', ');
+    if (!CHEATS.some((x) => x.code === c)) return null;
+    this.cheated = true;
+    switch (c) {
+      case 'vibecheck':
+        this.cash = Math.max(this.cash, 1) * 1000;
+        return `cash is now $${fmt(this.cash)}. Nobody saw anything.`;
+      case 'rentcontrol':
+      case 'garageband': {
+        const to = c === 'garageband' ? 0 : Math.max(0, this.venue - 1);
+        if (to === this.venue) return 'you already live in the garage.';
+        this.venue = to;
+        this.events.push({ kind: 'venue', level: to });
+        return `downsizing to ${VENUES[to].name}. Bots beyond its capacity are grandfathered in.`;
+      }
+      case 'movingday':
+        if (!this.nextVenue) return 'there is nowhere higher to go.';
+        this.venue++;
+        this.events.push({ kind: 'venue', level: this.venue });
+        return `moving to ${VENUES[this.venue].name}, rent-free.`;
+      case 'monkeybusiness':
+        this.counts.coder += 25;
+        this.counts.tester += 25;
+        this.counts.drone += 25;
+        return '+25 monkeys, gremlins and drones. HR has questions.';
+      case 'bigbrain':
+        if (!this.nextModel) return 'it is already as smart as it gets.';
+        this.training = null;
+        this.tier++;
+        this.recalc();
+        this.events.push({ kind: 'tier', tier: this.tier });
+        return `${MODELS[this.tier].name} is online. It skipped the training.`;
+      case 'cyborg':
+        for (const t of IMPLANTS) this.implants[t.id] = t.levels.length;
+        return 'every implant installed. There is not much human left.';
+      case 'pizzatime':
+        this.caffeine = 600;
+        this.coffeeWait = 0;
+        return 'ten minutes of caffeine. Your heartbeat is now a hum.';
+      case 'lightsout':
+        if (this.venue !== 1)
+          return 'that only works in the C-grade office, where the bad light is.';
+        this.bulbLife = 0;
+        return 'the tube is flickering again. Enjoy.';
+      case 'fastforward':
+        return 'skipping ahead five minutes…';
+    }
+    return null;
+  }
+
   kickBall() {
     this.stats.kicks++;
   }
@@ -700,6 +760,7 @@ export class Game {
       stats: this.stats,
       achieved: [...this.achieved],
       won: this.won,
+      cheated: this.cheated,
       wonAt: this.wonAt,
       savedAt: Date.now(),
     });
@@ -735,6 +796,7 @@ export class Game {
       Object.assign(this.stats, d.stats);
       this.achieved = new Set(d.achieved ?? []);
       this.won = !!d.won;
+      this.cheated = !!d.cheated;
       this.wonAt = d.wonAt ?? 0;
       this.nextIncident = this.time + 60;
       this.nextVc = this.time + 30;
