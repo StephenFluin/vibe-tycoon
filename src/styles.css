@@ -1599,3 +1599,14 @@ small {
     translate: 0 -16px;
   }
 }
+/* while the credits roll, the HUD gets out of the way */
+.app.cinematic .topbar,
+.app.cinematic .pipeline,
+.app.cinematic .banners,
+.app.cinematic .toasts,
+.app.cinematic .action,
+.app.cinematic .bodycam,
+.app.cinematic .judge,
+.app.cinematic .ticker {
+  display: none;
+}

@@ -86,7 +86,12 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="app" [class.shop-closed]="!shopOpen()" [attr.data-frame]="frame()">
+    <div
+      class="app"
+      [class.shop-closed]="!shopOpen()"
+      [class.cinematic]="credit() !== null"
+      [attr.data-frame]="frame()"
+    >
       <main class="stage">
         <canvas #canvas></canvas>
         <div class="overlay" #overlay></div>
