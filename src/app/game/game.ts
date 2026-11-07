@@ -328,6 +328,8 @@ export class Game {
   }
 
   tick(dt: number) {
+    // a zero-length tick would divide by zero (and Infinity × 0 is NaN); nothing to do anyway
+    if (!(dt > 0)) return;
     this.time += dt;
     this.caffeine = Math.max(0, this.caffeine - dt);
     this.bulbLife = Math.max(0, this.bulbLife - dt);
@@ -398,14 +400,14 @@ export class Game {
   private moveWork(dt: number) {
     const lap = this.laptop;
     // the network moves what it can; an unlimited link also syncs whatever is on the laptop
-    const overWifi = Math.min(this.desk, this.wifiRate * dt);
+    const overWifi = this.wifiUnlimited ? this.desk : Math.min(this.desk, this.wifiRate * dt);
     this.desk -= overWifi;
     this.inbox += overWifi;
     if (this.wifiUnlimited) {
       this.inbox += lap.code;
       lap.code = 0;
     }
-    const overBelt = Math.min(this.outbox, this.beltRate * dt);
+    const overBelt = this.beltUnlimited ? this.outbox : Math.min(this.outbox, this.beltRate * dt);
     this.outbox -= overBelt;
     this.dock += overBelt;
     if (this.beltUnlimited) {
