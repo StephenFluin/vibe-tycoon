@@ -838,12 +838,15 @@ export class Game {
   }
 
   /**
-   * Moving day. The bots stay behind (they are unionised); the ones you hire at the new place
-   * are far faster, so starting over is the whole point.
+   * Moving day. The bots and every pile of apps stay behind (the bots are unionised); the ones
+   * you hire at the new place are far faster, so starting over is the whole point.
    */
   private moveIn(level: number) {
     this.venue = level;
     this.counts.coder = this.counts.tester = this.counts.drone = 0;
+    // the piles stay behind too: nobody is carting half-tested apps across town
+    this.desk = this.inbox = this.outbox = this.dock = 0;
+    this.laptop.code = this.laptop.builds = 0;
     this.events.push({ kind: 'venue', level });
   }
 

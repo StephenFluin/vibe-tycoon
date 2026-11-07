@@ -427,7 +427,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 <b>Move to {{ v.name }}</b>
                 <small>{{ v.tagline }}</small>
                 <small class="fx"
-                  >Your bots stay behind. New hires: ×{{ v.botSpeed }} faster, ×{{
+                  >Your bots and your piles stay behind. New hires: ×{{ v.botSpeed }} faster, ×{{
                     v.botCost
                   }}
                   pricier · room for {{ room(v.botCap) }} of each</small
