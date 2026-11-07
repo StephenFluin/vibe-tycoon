@@ -590,8 +590,9 @@ function officeC(): VenueScene {
     );
   tubeBox.position.set(BULB_SPOT.x + 1.4, 0, BULB_SPOT.z - 0.2);
   g.add(tubeBox);
-  const bulbSign = label('CHANGE BULB', '#ffd43b', '#1b1b2f', 0.85);
-  bulbSign.sprite.position.set(BULB_SPOT.x, 3.3, BULB_SPOT.z - 1);
+  // the sign hangs over the ladder, off to the side, so it is not in your face when you look up
+  const bulbSign = label('CHANGE BULB', '#ffd43b', '#1b1b2f', 0.6);
+  bulbSign.sprite.position.set(BULB_SPOT.x - 1.6, 3.1, BULB_SPOT.z - 0.6);
   g.add(bulbSign.sprite);
 
   // a missing ceiling tile with wires hanging out
