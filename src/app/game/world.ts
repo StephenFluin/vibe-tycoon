@@ -93,6 +93,8 @@ const TURN_SPEED = 2.4;
 const DRAG_LOOK = 0.005;
 const LOCKED_LOOK = 0.0022;
 const MAX_PITCH = 1.25;
+/** horizontal field of view, in degrees */
+const H_FOV = 100;
 /** how much of the compass strip (in radians either side of straight ahead) is "on screen" */
 const COMPASS_SPAN = 1.3;
 
@@ -570,9 +572,6 @@ export class World {
         if (!e.repeat) this.tap();
       } else if (e.code === 'KeyM' && !e.repeat) {
         this.toggleMouseLook();
-      } else if (e.code === 'Tab' && this.locked) {
-        e.preventDefault();
-        document.exitPointerLock();
       } else if (e.code.startsWith('Digit')) {
         const st = STATIONS[Number(e.code.slice(5)) - 1];
         if (st) this.goTo(st.id);
@@ -702,10 +701,18 @@ export class World {
     return this.locked;
   }
 
-  /** Classic FPS mouse-look. Esc (or Tab) gives the cursor back so you can use the shop. */
+  /** Classic FPS mouse-look. Esc gives the cursor back; opening the shop does too. */
   toggleMouseLook() {
+    if (this.locked) this.releaseMouse();
+    else this.grabMouse();
+  }
+
+  grabMouse() {
+    if (!this.locked) void this.canvas.requestPointerLock();
+  }
+
+  releaseMouse() {
     if (this.locked) document.exitPointerLock();
-    else void this.canvas.requestPointerLock();
   }
 
   // ---------------------------------------------------------------- loop
@@ -787,7 +794,11 @@ export class World {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // tall screens get a wider lens so you can still see what is next to you
-    this.fovBase = w / h < 1 ? 82 : 68;
+    // keep the same horizontal field of view whatever shape the window is (roomy, like an FPS)
+    const vertical =
+      2 *
+      THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(H_FOV / 2)) / (w / h)));
+    this.fovBase = clamp(vertical, 62, 96);
     this.camera.updateProjectionMatrix();
     this.measureBodyCam();
   }

@@ -611,14 +611,6 @@ function officeC(): VenueScene {
         quiet(box(0.4, 0.06, 0.05, mat(0x495057), 5 + i * 1.1, 0.5 + d * 0.75, ROOM.zFront - 1.07)),
       );
   }
-  // grey cubicle partitions around nothing in particular
-  for (const [x, z, w, d] of [
-    [-15, 4.6, 5, 0.15],
-    [-9.6, 4.6, 5, 0.15],
-    [-12.3, 6.4, 0.15, 3.6],
-  ]) {
-    g.add(box(w, 1.7, d, mat(0x8794a1), x, 0.85, z));
-  }
   g.add(plant(-16, -8, 1, true));
   const cat = sign(
     ['HANG IN', 'THERE', '(it gets worse)'],

@@ -135,10 +135,10 @@ export class LaptopModel {
     const sway = pose === 'walk' ? 1 : 0.15;
     this.group.position.set(
       Math.sin(this.phase) * 0.012 * sway,
-      -0.36 + Math.abs(Math.sin(this.phase)) * 0.012 * sway - this.bounce * 0.025,
+      -0.37 + Math.abs(Math.sin(this.phase)) * 0.012 * sway - this.bounce * 0.025,
       -0.74,
     );
-    this.group.scale.setScalar(0.5);
+    this.group.scale.setScalar(0.44);
     this.group.rotation.set(0.55, 0, Math.sin(this.phase) * 0.02 * sway);
     this.rgb.emissive.setHSL((t * 0.25) % 1, 1, 0.5);
     this.rgb.color.copy(this.rgb.emissive);

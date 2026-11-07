@@ -55,7 +55,7 @@ const MAX_AWAY_SECONDS = 3600;
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="app" [attr.data-frame]="frame()">
+    <div class="app" [class.shop-closed]="!shopOpen()" [attr.data-frame]="frame()">
       <main class="stage">
         <canvas #canvas></canvas>
         <div class="overlay" #overlay></div>
@@ -78,6 +78,18 @@ const MAX_AWAY_SECONDS = 3600;
           </div>
           <div class="tools">
             <span class="clock">⏱️ {{ fmtTime(game.time) }}</span>
+            <button
+              class="tool shop-btn"
+              [class.on]="shopOpen()"
+              [class.pulse]="!shopOpen() && deals() > 0"
+              (click)="toggleShop()"
+              title="Shop (Tab)"
+            >
+              🛒 Shop <kbd>Tab</kbd>
+              @if (deals() > 0) {
+                <i class="badge">{{ deals() }}</i>
+              }
+            </button>
             <button class="tool" (click)="showTrophies.set(true)" title="Trophies">
               🏆 {{ game.achieved.size }}/{{ achievements.length }}
             </button>
@@ -203,7 +215,10 @@ const MAX_AWAY_SECONDS = 3600;
       </main>
 
       <aside class="shop">
-        <h1 class="logo">Vibe Tycoon <small>an idle game about the AI era</small></h1>
+        <div class="shop-head">
+          <h1 class="logo">Vibe Tycoon <small>an idle game about the AI era</small></h1>
+          <button class="close" (click)="toggleShop()" title="Close shop (Tab)">✕</button>
+        </div>
 
         <section>
           <h2>
@@ -403,8 +418,8 @@ const MAX_AWAY_SECONDS = 3600;
           }
         </section>
         <footer>
-          Auto-saves. Click the world to grab the mouse · WASD walk · Esc for the cursor · 1-4
-          auto-walk · space to mash.
+          Auto-saves. Tab opens and closes this shop · click the world to grab the mouse · WASD walk
+          · 1-4 auto-walk · space to mash.
         </footer>
       </aside>
 
@@ -510,6 +525,9 @@ export class App implements OnDestroy {
   /** always one item; the id changes so the line re-animates */
   protected readonly news = signal([{ id: 0, text: NEWS[0].text }]);
   protected readonly showIntro = signal(true);
+  protected readonly shopOpen = signal(false);
+  /** whether the mouse was locked when the shop opened, so closing it can grab the mouse again */
+  private relock = false;
   protected readonly showWin = signal(false);
   protected readonly showTrophies = signal(false);
   protected readonly confirmReset = signal(false);
@@ -571,11 +589,22 @@ export class App implements OnDestroy {
     this.timers.push(setInterval(this.save, 10_000));
     this.timers.push(setInterval(() => this.nextNews(), 9_000));
     window.addEventListener('pagehide', this.save);
+    window.addEventListener('keydown', this.onKey);
     document.addEventListener('visibilitychange', this.save);
   }
 
+  private readonly onKey = (e: KeyboardEvent) => {
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      if (!e.repeat) this.toggleShop();
+    } else if (e.code === 'Escape' && this.shopOpen() && !this.mouseLook()) {
+      this.toggleShop();
+    }
+  };
+
   ngOnDestroy() {
     this.timers.forEach(clearInterval);
+    window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('pagehide', this.save);
     document.removeEventListener('visibilitychange', this.save);
     this.world?.dispose();
@@ -728,9 +757,8 @@ export class App implements OnDestroy {
         return '📦 Code is piling up faster than you can carry it. Bigger laptop? Wi-Fi?';
     }
     if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
-    if (this.mouseLook())
-      return '🖱️ Mouse-look on. Press Esc or Tab to get your cursor back for the shop.';
-    return '🖱️ Click the world to look around with the mouse. WASD to walk, 1-4 to auto-walk.';
+    if (this.mouseLook()) return '🖱️ Mouse-look on. Tab opens the shop, Esc frees the cursor.';
+    return '🖱️ Click the world to look around with the mouse. WASD to walk · Tab for the shop.';
   }
 
   protected mouseLook(): boolean {
@@ -739,6 +767,37 @@ export class App implements OnDestroy {
 
   protected toggleMouseLook() {
     this.world?.toggleMouseLook();
+  }
+
+  /** The shop needs the cursor, so opening it lets go of the mouse; closing it grabs it back. */
+  protected toggleShop() {
+    const open = !this.shopOpen();
+    this.shopOpen.set(open);
+    if (open) {
+      this.relock = this.mouseLook();
+      this.world?.releaseMouse();
+    } else if (this.relock) {
+      this.relock = false;
+      this.world?.grabMouse();
+    }
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /** How many things in the shop you could buy right now (for the badge on the shop button). */
+  protected deals(): number {
+    const g = this.game;
+    let n = UPGRADES.filter((u) => g.upgradeVisible(u) && u.cost <= g.cash).length;
+    if (g.nextLaptop && g.nextLaptop.cost <= g.cash) n++;
+    if (g.nextVenue && g.nextVenue.cost <= g.cash) n++;
+    if (g.nextModel && g.training === null && g.nextModel.cost <= g.cash) n++;
+    for (const p of PRODUCERS) {
+      if (g.producerUnlocked(p.id) && !this.full(p.id) && g.producerCost(p.id) <= g.cash) n++;
+    }
+    for (const t of IMPLANTS) {
+      const lvl = g.nextImplant(t.id);
+      if (lvl && lvl.cost <= g.cash) n++;
+    }
+    return n;
   }
 
   protected toggleMute() {

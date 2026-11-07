@@ -18,7 +18,8 @@ npm start
 
 Open http://localhost:4200.
 
-- **WASD** to walk, **drag** the view or **← →** to look, **M** for locked mouse-look (Esc/Tab frees the cursor)
+- **Click the world** to grab the mouse and look around, **WASD** to walk, **Esc** frees the cursor
+- **Tab** opens and closes the shop (it also lets go of the mouse while it is open)
 - **1-4** or clicking a station auto-walks you there
 - **Space** to work harder at whatever station you are standing at
 - Standing at a station loads and unloads your laptop automatically
