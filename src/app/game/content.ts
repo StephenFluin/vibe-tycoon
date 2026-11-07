@@ -2,14 +2,17 @@
 import type { Game } from './game';
 
 export type Stage = 'code' | 'test' | 'ship';
-export type StationId = Stage | 'lab';
+/** The four stations that are always there. */
+export type FixedStationId = Stage | 'lab';
+/** 'bulb' is the flickering light in the C-grade office; it only exists while you rent that place. */
+export type StationId = FixedStationId | 'bulb';
 export type ProducerId = 'coder' | 'tester' | 'drone' | 'rack';
 export type Track = 'fingers' | 'legs' | 'brain' | 'eyes';
 
 export const STAGES: Stage[] = ['code', 'test', 'ship'];
 
 export interface StationDef {
-  id: StationId;
+  id: FixedStationId;
   label: string;
   x: number;
   z: number;
@@ -401,6 +404,14 @@ export const MILESTONES: { perMin: number; text: string }[] = [
 
 /** Where the coffee machine lives (front-left corner of the office). */
 export const COFFEE_SPOT = { x: -12.5, z: 5 };
+/** Where you stand to change the haunted fluorescent tube in the C-grade office. */
+export const BULB_SPOT = { x: -4, z: 6.6 };
+/** Seconds of hands-on fiddling to swap the tube. */
+export const BULB_FIX_SECONDS = 4;
+/** How long a fresh tube lasts before it starts flickering again (random, in seconds). */
+export const BULB_LIFE: [number, number] = [180, 600];
+/** Bots in the C-grade office work this much faster while nobody has a migraine. */
+export const BULB_BONUS = 1.1;
 
 export interface AchievementDef {
   id: string;
@@ -463,6 +474,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'garageout', emoji: '🚪', name: 'Out of the Garage', desc: 'Move into a real(ish) office.', check: (g) => g.venue >= 1 },
   { id: 'corner', emoji: '🪟', name: 'Corner Office', desc: 'Move into the A-Grade Campus.', check: (g) => g.venue >= 3 },
   { id: 'tower', emoji: '🏙️', name: 'Top of the World', desc: 'Move into Vibe Tower.', check: (g) => g.venue >= 4 },
+  // facilities
+  { id: 'bulb', emoji: '💡', name: 'Facilities Manager', desc: 'Change the flickering tube in the C-grade office.', check: (g) => g.stats.bulbs >= 1 },
+  { id: 'bulbs', emoji: '🪜', name: 'Why Is It Always Me', desc: 'Change that tube five times. Call the landlord.', secret: true, check: (g) => g.stats.bulbs >= 5 },
   // the end
   { id: 'logoff', emoji: '🌌', name: 'Log Off', desc: 'Ship The Last App.', check: (g) => g.won },
   { id: 'speedrun', emoji: '⏱️', name: 'Any% Speedrun', desc: 'Ship The Last App in under 25 minutes.', secret: true, check: (g) => g.won && g.wonAt < 25 * 60 },

@@ -1,6 +1,9 @@
 import {
   ACHIEVEMENTS,
   AURA_PER_BRAIN,
+  BULB_BONUS,
+  BULB_FIX_SECONDS,
+  BULB_LIFE,
   EYE_FIX_MULT,
   EYE_VC_BONUS,
   FINGER_MULT,
@@ -37,6 +40,7 @@ export type GameEvent =
   | { kind: 'venue'; level: number }
   | { kind: 'carry'; what: 'pickup' | 'drop'; amount: number }
   | { kind: 'coffee' }
+  | { kind: 'bulb'; minutes: number }
   | { kind: 'win' };
 
 const PRODUCER_BY_ID = Object.fromEntries(PRODUCERS.map((p) => [p.id, p])) as Record<
@@ -72,6 +76,7 @@ export interface Stats {
   babysat: number;
   maxBacklog: number;
   carried: number;
+  bulbs: number;
 }
 const TAP_BANK_MAX = 1;
 /** Being at the lab trains this many times faster than leaving it alone. */
@@ -130,12 +135,17 @@ export class Game {
     babysat: 0,
     maxBacklog: 0,
     carried: 0,
+    bulbs: 0,
   };
   achieved = new Set<string>();
   /** seconds of caffeine rush left */
   caffeine = 0;
   /** seconds until the coffee machine has brewed another cup */
   coffeeWait = 0;
+  /** seconds the C-grade office's fluorescent tube will stay steady; 0 means it is flickering */
+  bulbLife = 0;
+  /** progress toward swapping the tube while you are up the ladder */
+  bulbFix = 0;
   private nextAchievementCheck = 0;
 
   /** capacity of each stage in units/sec, including the player's hands */
@@ -250,7 +260,8 @@ export class Game {
       this.mult.bots *
       this.modelSpeed *
       this.rackMult *
-      Math.pow(VENUE_SPEED, this.venue)
+      Math.pow(VENUE_SPEED, this.venue) *
+      (this.venue === 1 && !this.bulbFlickering ? BULB_BONUS : 1)
     );
   }
 
@@ -284,12 +295,15 @@ export class Game {
   tick(dt: number) {
     this.time += dt;
     this.caffeine = Math.max(0, this.caffeine - dt);
+    this.bulbLife = Math.max(0, this.bulbLife - dt);
     this.coffeeWait = Math.max(0, this.coffeeWait - dt);
     // seconds of hands-on work this tick, including banked taps
     const work = this.station ? dt + this.tapBank : 0;
     this.tapBank = 0;
 
-    let hands = this.station && this.station !== 'lab' ? this.station : null;
+    let hands =
+      this.station && STAGES.includes(this.station as Stage) ? (this.station as Stage) : null;
+    this.tickBulb(dt, work);
     hands = this.tickIncident(dt, work, hands);
     this.tickVc(dt);
     this.tickTraining(dt, work);
@@ -416,6 +430,20 @@ export class Game {
     return hands;
   }
 
+  /** Up the ladder swapping the tube; it buys a random few minutes of steady light. */
+  private tickBulb(_dt: number, work: number) {
+    if (this.station !== 'bulb' || !this.bulbFlickering) {
+      this.bulbFix = 0;
+      return;
+    }
+    this.bulbFix += work / BULB_FIX_SECONDS;
+    if (this.bulbFix < 1) return;
+    this.bulbFix = 0;
+    this.bulbLife = BULB_LIFE[0] + this.rng() * (BULB_LIFE[1] - BULB_LIFE[0]);
+    this.stats.bulbs++;
+    this.events.push({ kind: 'bulb', minutes: Math.round(this.bulbLife / 60) });
+  }
+
   private tickVc(dt: number) {
     if (this.vc) {
       this.vc.ttl -= dt;
@@ -455,6 +483,11 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- silly side things
+
+  /** Only the C-grade office has the haunted light. */
+  get bulbFlickering() {
+    return this.venue === 1 && this.bulbLife <= 0;
+  }
 
   get coffeeReady() {
     return this.coffeeWait <= 0 && this.caffeine <= 0;
@@ -588,6 +621,7 @@ export class Game {
       piles: [this.desk, this.inbox, this.outbox, this.dock, this.laptop.code, this.laptop.builds],
       laptopTier: this.laptopTier,
       venue: this.venue,
+      bulbLife: this.bulbLife,
       apps: this.apps,
       time: this.time,
       counts: this.counts,
@@ -617,6 +651,7 @@ export class Game {
       ].map((i) => Number(piles[i]) || 0);
       this.laptopTier = Math.min(d.laptopTier ?? 0, LAPTOPS.length - 1);
       this.venue = Math.min(d.venue ?? 0, VENUES.length - 1);
+      this.bulbLife = d.bulbLife ?? 0;
       this.apps = d.apps;
       this.time = d.time;
       Object.assign(this.counts, d.counts);

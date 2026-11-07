@@ -566,6 +566,19 @@ kbd {
 .banner.brain {
   background: #eebefa;
 }
+.banner.bulb {
+  background: #fff3bf;
+  animation: flicker 1.1s steps(2) infinite;
+}
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
 .banner.coffee {
   background: #ffe8cc;
   animation: shake 0.25s infinite;

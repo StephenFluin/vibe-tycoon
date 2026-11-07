@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ball, box, cone, cyl, glow, mat, torus } from './helpers';
+import { BULB_SPOT } from './content';
+import { ball, box, cone, cyl, glow, label, mat, torus } from './helpers';
 
 /** Inside faces of the room every venue shares (stations never move; the building around them does). */
 export const ROOM = { x: 17.5, zBack: -11.8, zFront: 8.3 };
@@ -11,6 +12,8 @@ const ROOF_HOLE = { x0: 7, x1: 13, z0: -6.5, z1: 0.5 };
 export interface VenueScene {
   group: THREE.Group;
   update(dt: number, t: number): void;
+  /** the C-grade office: whether its bad tube is currently flickering */
+  setFlicker?(on: boolean): void;
   /** how far below the office floor the outside ground is */
   elevation: number;
   /** height band the clouds drift in, relative to the office floor */
@@ -560,12 +563,37 @@ function officeC(): VenueScene {
   const tubes = [
     [-9, -2],
     [1, 1],
-    [-4, 5],
+    [BULB_SPOT.x, BULB_SPOT.z - 1.4],
   ].map(([x, z]) => {
     const m = glow(0xf4fff0, 2.2);
     g.add(quiet(box(3.2, 0.08, 1.2, m, x, H - 0.05, z)));
     return { m, light: lamp(g, x, H - 0.4, z, 0xeaffea, 30, 26) };
   });
+  // facilities: a stepladder and a box of spare tubes, under the bad one
+  const ladder = new THREE.Group();
+  for (const sx of [-0.45, 0.45]) {
+    ladder.add(
+      box(0.08, 2.6, 0.08, mat(0xadb5bd), sx, 1.3, 0.35),
+      box(0.08, 2.6, 0.08, mat(0xadb5bd), sx, 1.3, -0.35),
+    );
+  }
+  for (let i = 0; i < 5; i++) ladder.add(box(1, 0.06, 0.3, mat(0xced4da), 0, 0.45 + i * 0.5, 0.35));
+  ladder.add(box(1, 0.06, 0.8, mat(0xff6b6b), 0, 2.6, 0));
+  ladder.rotation.x = 0.18;
+  ladder.position.set(BULB_SPOT.x - 1.5, 0, BULB_SPOT.z - 0.4);
+  g.add(ladder);
+  const tubeBox = new THREE.Group();
+  tubeBox.add(box(1.4, 0.3, 0.4, mat(0xd9b98a), 0, 0.15, 0));
+  for (let i = 0; i < 3; i++)
+    tubeBox.add(
+      cyl(0.05, 0.05, 1.3, glow(0xf4fff0, 0.4), 0, 0.33, -0.12 + i * 0.12, 6).rotateZ(Math.PI / 2),
+    );
+  tubeBox.position.set(BULB_SPOT.x + 1.4, 0, BULB_SPOT.z - 0.2);
+  g.add(tubeBox);
+  const bulbSign = label('CHANGE BULB', '#ffd43b', '#1b1b2f', 0.85);
+  bulbSign.sprite.position.set(BULB_SPOT.x, 3.3, BULB_SPOT.z - 1);
+  g.add(bulbSign.sprite);
+
   // a missing ceiling tile with wires hanging out
   g.add(quiet(box(2, 0.06, 2, mat(0x2b2f4a), 5, H + 0.02, 4)));
   for (let i = 0; i < 3; i++)
@@ -657,6 +685,7 @@ function officeC(): VenueScene {
   out.add(box(40, 7, 14, mat(0xd8cdb8), -8, 3.3, -34), box(30, 9, 14, mat(0xcfc6ad), -46, 4.3, 4));
   g.add(quiet(out));
 
+  let flickering = true;
   return {
     group: g,
     elevation: 0,
@@ -664,8 +693,12 @@ function officeC(): VenueScene {
     light: { hemi: 0.85, sky: 0xeef7ea, ground: 0x7b8076, sun: 0.75, sunColor: 0xe8f0ff },
     outside: 0x6f7b62,
     dock: false,
+    setFlicker(on) {
+      flickering = on;
+      bulbSign.sprite.visible = on;
+    },
     update(_dt, t) {
-      const flick = Math.sin(t * 31) * Math.sin(t * 2.3) > 0.55 ? 0.25 : 1;
+      const flick = flickering && Math.sin(t * 31) * Math.sin(t * 2.3) > 0.55 ? 0.25 : 1;
       tubes[2].light.intensity = 30 * flick;
       tubes[2].m.emissiveIntensity = 2.2 * flick;
       const k = (t * 0.5) % 1;

@@ -47,6 +47,7 @@ const WORKING: Record<StationId, string> = {
   test: '🧪 Testing!',
   ship: '🚀 Shipping!',
   lab: '🧠 Babysitting the training run!',
+  bulb: '💡 Up the ladder, swapping the tube…',
 };
 
 const MAX_AWAY_SECONDS = 3600;
@@ -174,6 +175,19 @@ const MAX_AWAY_SECONDS = 3600;
                   : 'Stand at TRAIN to make it 3× faster'
               }}</span>
               <span class="bar"><i [style.width.%]="game.trainingProgress * 100"></i></span>
+            </button>
+          }
+          @if (game.bulbFlickering) {
+            <button class="banner bulb" (click)="goTo('bulb')">
+              <b>💡 That light is flickering again</b>
+              <span>{{
+                game.station === 'bulb'
+                  ? 'Swapping the tube… mash!'
+                  : 'Change the bulb for +10% bot speed (click to walk over)'
+              }}</span>
+              @if (game.station === 'bulb') {
+                <span class="bar"><i [style.width.%]="game.bulbFix * 100"></i></span>
+              }
             </button>
           }
           @if (game.caffeine > 0) {
@@ -716,6 +730,10 @@ export class App implements OnDestroy {
   protected hint(): string {
     const g = this.game;
     if (g.incident && g.station === g.incident.stage) return '🧯 Fixing it… MASH!';
+    if (g.station === 'bulb')
+      return g.bulbFlickering
+        ? '💡 Changing the bulb… mash SPACE!'
+        : '💡 The light is fine now. Honestly, well done.';
     if (g.station === 'lab' && g.training === null) {
       return g.nextModel
         ? '🧠 Nothing is training. Buy the next model in the shop first.'

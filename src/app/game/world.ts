@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import {
   ACHIEVEMENTS,
   BASE_WALK_SPEED,
+  BULB_SPOT,
   COFFEE_SPOT,
+  FixedStationId,
   MODELS,
   ProducerId,
   STATIONS,
@@ -70,13 +72,18 @@ interface Box {
   maxZ: number;
 }
 
-const SIGN_COLORS: Record<StationId, string> = {
+const SIGN_COLORS: Record<FixedStationId, string> = {
   code: '#63e6be',
   test: '#ffd43b',
   lab: '#e599f7',
   ship: '#ff8fab',
 };
-const STATION_EMOJI: Record<StationId, string> = { code: '⌨️', test: '🧪', lab: '🧠', ship: '🚀' };
+const STATION_EMOJI: Record<FixedStationId, string> = {
+  code: '⌨️',
+  test: '🧪',
+  lab: '🧠',
+  ship: '🚀',
+};
 const SKY = [
   0x9ad8ff, 0x9ad8ff, 0xffd6a5, 0xffb4c6, 0xc9a7ff, 0x8a6cf0, 0x3c2a8c, 0x1a1147, 0x090520,
 ];
@@ -158,6 +165,9 @@ export class World {
   private catHop = 0;
   private catCooldown = 0;
   private auraRing: THREE.Mesh;
+  /** floor ring under the C-grade office's bad light */
+  private bulbRing: THREE.Mesh;
+  private bulbWalk = false;
 
   private hemi = new THREE.HemisphereLight(0xffffff, 0xb9a6ff, 1.5);
   private sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
@@ -265,6 +275,14 @@ export class World {
     this.auraRing.rotation.x = -Math.PI / 2;
     this.auraRing.position.y = 0.04;
     this.scene.add(this.auraRing);
+
+    this.bulbRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 0.82, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffd43b, transparent: true, opacity: 0.8 }),
+    );
+    this.bulbRing.rotation.x = -Math.PI / 2;
+    this.bulbRing.position.set(BULB_SPOT.x, 0.02, BULB_SPOT.z);
+    this.scene.add(this.bulbRing);
 
     this.vcProp = investor();
     this.vcProp.group.visible = false;
@@ -389,13 +407,13 @@ export class World {
   }
 
   private buildStations() {
-    const makers: Record<StationId, () => Prop> = {
+    const makers: Record<FixedStationId, () => Prop> = {
       code: codeDesk,
       test: testBench,
       lab: modelLab,
       ship: shipPad,
     };
-    const footprints: Record<StationId, [number, number, number]> = {
+    const footprints: Record<FixedStationId, [number, number, number]> = {
       // half-width, depth behind, depth in front
       code: [1.75, 0.9, 0.85],
       test: [1.75, 0.9, 0.85],
@@ -684,6 +702,11 @@ export class World {
 
   /** Auto-walk to a station (HUD chips, number keys and clicks use this). */
   goTo(id: StationId) {
+    if (id === 'bulb') {
+      this.walkTo(new THREE.Vector3(BULB_SPOT.x, 0, BULB_SPOT.z), null);
+      this.bulbWalk = true;
+      return;
+    }
     const st = this.stations.find((s) => s.def.id === id)!;
     this.walkTo(st.spot.clone(), st);
   }
@@ -843,6 +866,9 @@ export class World {
     this.rig.root.rotation.y = Math.sin(this.t * 0.6) * 0.7;
 
     this.venue?.update(dt, this.t);
+    this.venue?.setFlicker?.(g.bulbFlickering);
+    this.bulbRing.visible = g.bulbFlickering;
+    this.bulbRing.scale.setScalar(g.station === 'bulb' ? 1 : 1 + Math.sin(this.t * 6) * 0.12);
     this.piles.desk.set(g.desk, dt);
     this.piles.inbox.set(g.inbox, dt);
     this.piles.outbox.set(g.outbox, dt);
@@ -945,7 +971,17 @@ export class World {
       this.pos.x = damp(this.pos.x, at.spot.x, 10, dt);
       this.pos.z = damp(this.pos.z, at.spot.z, 10, dt);
     }
-    g.station = at?.def.id ?? null;
+    // the bad light in the C-grade office is a station too, while you live there
+    const atBulb =
+      !at &&
+      !moving &&
+      g.venue === 1 &&
+      Math.hypot(BULB_SPOT.x - this.pos.x, BULB_SPOT.z - this.pos.z) < 1.2;
+    if (atBulb) {
+      this.pos.x = damp(this.pos.x, BULB_SPOT.x, 10, dt);
+      this.pos.z = damp(this.pos.z, BULB_SPOT.z, 10, dt);
+    }
+    g.station = at?.def.id ?? (atBulb ? 'bulb' : null);
 
     if (this.lookAssist) {
       const a = this.lookAssist;
@@ -954,13 +990,19 @@ export class World {
       this.pitch = damp(this.pitch, a.pitch, 9, dt);
       if (a.left <= 0) this.lookAssist = null;
     }
-    return moving ? 'walk' : at ? 'work' : 'idle';
+    return moving ? 'walk' : at || atBulb ? 'work' : 'idle';
   }
 
   private arrive() {
     const st = this.targetStation;
     this.target = null;
     this.targetStation = null;
+    if (this.bulbWalk) {
+      this.bulbWalk = false;
+      // look up at the offending tube
+      if (this.steer) this.lookAssist = { yaw: 0, pitch: 0.72, left: 0.8 };
+      return;
+    }
     if (st && this.steer) {
       // turn to face the thing you came here to use
       const pitch = st.def.id === 'ship' ? -0.02 : st.def.id === 'lab' ? 0.02 : -0.08;
@@ -1014,6 +1056,11 @@ export class World {
         case 'coffee':
           this.sfx.fixed();
           this.hudFloater('☕ CAFFEINATED!', 'big');
+          break;
+        case 'bulb':
+          this.sfx.fixed();
+          this.hudFloater(`💡 Fixed! Should last about ${e.minutes} min`, 'good');
+          this.burstAhead(20);
           break;
         case 'tier': {
           this.lab.setTier(e.tier);
@@ -1412,6 +1459,7 @@ export class World {
     }
     if (g.vc) this.blip('vc', '💰', g.vc.x, g.vc.z, 'alarm');
     if (g.coffeeReady) this.blip('coffee', '☕', COFFEE_SPOT.x, COFFEE_SPOT.z, 'small');
+    if (g.bulbFlickering) this.blip('bulb', '💡', BULB_SPOT.x, BULB_SPOT.z, 'busy');
     this.blip('cat', '🐈', this.cat.group.position.x, this.cat.group.position.z, 'small');
     for (const [key, el] of this.poiEls) el.style.display = this.poiSeen.has(key) ? '' : 'none';
     this.poiSeen.clear();
