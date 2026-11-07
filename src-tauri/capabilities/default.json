@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The game window needs a webview, and control of the cursor for mouse-look (WKWebView has no pointer lock).",
+  "description": "The game window needs a webview, control of the cursor for mouse-look (WKWebView has no pointer lock), and to close itself from the Quit button.",
   "windows": [
     "main"
   ],
@@ -9,6 +9,7 @@
     "core:default",
     "core:window:allow-set-cursor-grab",
     "core:window:allow-set-cursor-visible",
-    "core:window:allow-set-cursor-position"
+    "core:window:allow-set-cursor-position",
+    "core:window:allow-close"
   ]
 }

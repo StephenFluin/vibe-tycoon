@@ -744,6 +744,10 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             </button>
             <br />
             <button class="go" (click)="showSettings.set(false)">Done</button>
+            @if (desktop) {
+              <br />
+              <button class="go ghost quit" (click)="quit()">Quit game ⏻</button>
+            }
           </div>
         </div>
       }
@@ -880,6 +884,9 @@ export class App implements OnDestroy {
 
   protected readonly stages = STAGE_UI;
   protected readonly version = VERSION;
+  /** the desktop shells can quit; a browser tab cannot be closed by the page */
+  protected readonly desktop =
+    '__TAURI_INTERNALS__' in window || /Electron/i.test(navigator.userAgent);
   /** what each station's speed counts */
   protected readonly unitOf: Record<Stage, string> = {
     code: 'built',
@@ -1510,6 +1517,19 @@ export class App implements OnDestroy {
       return;
     }
     this.hardReset();
+  }
+
+  /** Quit from the settings menu (desktop builds): save, then close the window. */
+  protected async quit() {
+    this.save();
+    if ('__TAURI_INTERNALS__' in window) {
+      try {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        await getCurrentWindow().close();
+        return;
+      } catch {}
+    }
+    window.close();
   }
 
   protected hardReset() {

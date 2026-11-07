@@ -1641,3 +1641,8 @@ small {
 .app.cinematic .overlay .vision {
   display: none;
 }
+
+.settings .quit {
+  margin-top: 6px;
+  opacity: 0.8;
+}
