@@ -1623,6 +1623,8 @@ small {
 .app.cinematic .action,
 .app.cinematic .bodycam,
 .app.cinematic .judge,
-.app.cinematic .ticker {
+.app.cinematic .ticker,
+/* the credits are seen with your own eyes, implants or not */
+.app.cinematic .overlay .vision {
   display: none;
 }

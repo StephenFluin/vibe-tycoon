@@ -57,6 +57,9 @@ const WORKING: Record<StationId, string> = {
 const MAX_AWAY_SECONDS = 3600;
 
 /** Everyone on the project, in order of appearance. It is a small team. */
+/** the index of the credits' waltz in the synth's style list */
+const CREDITS_TUNE = 5;
+
 const CREDITS = [
   'Chief Vibe Officer',
   'Lead Prompt Whisperer',
@@ -918,6 +921,8 @@ export class App implements OnDestroy {
           this.frame.update((n) => n + 1);
           const c = this.game.counts;
           this.music.setScene(c.coder + c.tester + c.drone, this.game.tier);
+          // each HQ has its own tune; the credits have theirs
+          this.music.setStyle(this.credit() !== null ? CREDITS_TUNE : this.game.venue);
         },
         // clicking back into the world means "I'm playing": put every panel away
         onLocked: () => this.closeMenus(),
@@ -928,7 +933,7 @@ export class App implements OnDestroy {
     this.loadSettings();
     this.music.arm();
     // handy from the devtools console: vibe.game.cash = 1e9, etc.
-    (window as unknown as { vibe: unknown }).vibe = { game: this.game, world: this.world };
+    (window as unknown as { vibe: unknown }).vibe = { game: this.game, world: this.world, music: this.music };
 
     this.timers.push(setInterval(this.save, 10_000));
     this.timers.push(setInterval(() => this.nextNews(), 9_000));
