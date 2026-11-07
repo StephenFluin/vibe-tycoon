@@ -23,10 +23,13 @@ import {
   clutter,
   cloud,
   codeDesk,
+  BOT_PALETTES,
+  BotPalette,
   coderBot,
   CoffeeProp,
   coffeeMachine,
   droneBot,
+  partyHat,
   fire,
   gpuRack,
   investor,
@@ -127,6 +130,22 @@ const WALL_LINES = [
   'You could leave. The backlog would still be here.',
   'The fresh air is not going to prompt itself. Back inside.',
   'Something in you knows the next upgrade is close.',
+  'Touching grass is a post-launch activity.',
+  'The sun has no changelog. You turn back.',
+  'Your legs try to leave; your KPIs disagree.',
+  'You remember you have not shipped anything in nearly a minute.',
+  'There is a standup out there somewhere. Safer inside.',
+  'The cat is watching. It would tell the investors.',
+  'Nature has no Wi-Fi tier. Not even 802.11a.',
+  'You step outside, feel a feeling, and retreat.',
+  'Grass is just a lawn that nobody has monetised yet.',
+  'The door reads EXIT. Your calendar reads NO.',
+  'Outside, birds are singing. Not one of them has a roadmap.',
+  'A gentle breeze whispers: "the inbox".',
+  'Somewhere out there, someone is shipping faster than you.',
+  'Vitamin D is a nice-to-have. Apps are a must-have.',
+  'You could go for a walk. The backlog could not.',
+  'Your work-life balance throws a 404.',
 ];
 const MEOWS = ['meow', 'mrrp?', 'prrrt', '…', 'MEOW.', '*judges you*'];
 
@@ -571,6 +590,11 @@ export class World {
 
   /** Swap the building around the stations (and the light, and the view) for another one. */
   private setVenue(level: number) {
+    // a new HQ hires its own staff, in its own colours: forget the old ones
+    for (const kind of ['coder', 'tester', 'drone'] as BotKind[]) {
+      for (const slot of this.bots[kind]) this.scene.remove(slot.prop.group);
+      this.bots[kind] = [];
+    }
     if (this.venue) this.scene.remove(this.venue.group);
     const v = (this.venue = buildVenue(level));
     this.scene.add(v.group);
@@ -980,11 +1004,14 @@ export class World {
     const group = new THREE.Group();
     const marchers: { prop: Prop; y: number; bob: number }[] = [];
     const counts = this.game.counts;
-    const roster: [() => Prop, number, number][] = [
-      [coderBot, Math.min(counts.coder, 200), 0],
-      [testerBot, Math.min(counts.tester, 200), 0],
-      [droneBot, Math.min(counts.drone, 200), 3],
+    // every rank marches in a different HQ's colours, so a long line is a rainbow
+    const roster: [(p: BotPalette) => Prop, number, number, number][] = [
+      [coderBot, Math.min(counts.coder, 200), 0, 1.28],
+      [testerBot, Math.min(counts.tester, 200), 0, 1.0],
+      [droneBot, Math.min(counts.drone, 200), 3, 0.3],
     ];
+    const HATS = [0xff6b6b, 0xffd43b, 0x4dabf7, 0xcc5de8, 0x51cf66];
+    let rank = 0;
     const RANK = 1.5;
     let x = -14;
     const place = (make: () => Prop, y: number, scale = 1) => {
@@ -996,14 +1023,28 @@ export class World {
       marchers.push({ prop, y, bob: Math.random() * 6 });
       return prop;
     };
-    for (const [make, n, y] of roster) {
+    for (const [make, n, y, hatY] of roster) {
       for (let k = 0; k < n; k++) {
         const col = k % 5;
-        const prop = place(make, y + (y ? (col % 2) * 0.6 : 0));
+        const look = BOT_PALETTES[(rank + Math.floor(k / 5)) % BOT_PALETTES.length];
+        const prop = place(
+          () => make(look),
+          y + (y ? (col % 2) * 0.6 : 0),
+          0.9 + Math.random() * 0.25,
+        );
         prop.group.position.z = (col - 2) * 1.1;
+        // about a third of them found a party hat
+        if (Math.random() < 0.35) {
+          const hat = partyHat(HATS[(k + rank) % HATS.length]);
+          hat.position.set(0.12, hatY, 0);
+          prop.group.add(hat);
+        }
         if (col === 4) x -= RANK;
       }
-      if (n > 0) x -= 4;
+      if (n > 0) {
+        x -= 4;
+        rank += Math.ceil(n / 5) + 1;
+      }
     }
     // the cat, the investor if you ever met one, and you
     place(roombaCat, 0, 1.3);
@@ -1574,10 +1615,12 @@ export class World {
   private updateBots(dt: number) {
     const g = this.game;
     const home = new THREE.Vector3();
+    // every HQ hires in its own colours
+    const look = BOT_PALETTES[g.venue] ?? BOT_PALETTES[2];
     const makers: Record<BotKind, () => Prop> = {
-      coder: coderBot,
-      tester: testerBot,
-      drone: droneBot,
+      coder: () => coderBot(look),
+      tester: () => testerBot(look),
+      drone: () => droneBot(look),
     };
     const stageOf: Record<BotKind, Stage> = { coder: 'code', tester: 'test', drone: 'ship' };
     for (const kind of ['coder', 'tester', 'drone'] as BotKind[]) {

@@ -381,11 +381,59 @@ export function shipPad(): Prop {
 
 // ------------------------------------------------------------------ bots
 
-export function coderBot(): Prop {
+/** Each HQ hires its own look: the monkeys, gremlins and drones are recoloured per venue. */
+export interface BotPalette {
+  /** body, head, trim (ears and arms) */
+  coder: [number, number, number];
+  /** skin, horns, feet */
+  tester: [number, number, number];
+  /** body, rotors */
+  drone: [number, number];
+  /** the trim glows, for the neon HQ */
+  neon?: boolean;
+}
+
+export const BOT_PALETTES: BotPalette[] = [
+  // garage: cardboard, duct tape and whatever was in the shed
+  {
+    coder: [0xe8590c, 0xffa94d, 0xc2410c],
+    tester: [0x94d82d, 0xffe066, 0x5c940d],
+    drone: [0x868e96, 0xdee2e6],
+  },
+  // C-grade office: beige, like everything else there
+  {
+    coder: [0xa89f84, 0xcfc6ad, 0x7a7160],
+    tester: [0x74c0fc, 0xd0ebff, 0x1c7ed6],
+    drone: [0x495057, 0xadb5bd],
+  },
+  // B-grade loft: the classic teal, orange and pink
+  {
+    coder: [0x20c997, 0x63e6be, 0x12b886],
+    tester: [0xffa94d, 0xfff3bf, 0xf76707],
+    drone: [0xf06595, 0xdee2e6],
+  },
+  // A-grade campus: white, glossy, unreasonably expensive
+  {
+    coder: [0xf1f3f5, 0xffffff, 0x4dabf7],
+    tester: [0xcc5de8, 0xf3d9fa, 0x862e9c],
+    drone: [0xffffff, 0x4dabf7],
+  },
+  // Vibe Tower: black with cyan light lines
+  {
+    coder: [0x1b1b2f, 0x2b2f4a, 0x4dd8ff],
+    tester: [0x0b7285, 0x4dd8ff, 0x4dd8ff],
+    drone: [0x1b1b2f, 0x4dd8ff],
+    neon: true,
+  },
+];
+
+const trim = (p: BotPalette, c: number) => (p.neon ? glow(c, 1.2) : mat(c));
+
+export function coderBot(p: BotPalette = BOT_PALETTES[2]): Prop {
   const g = new THREE.Group();
   const body = new THREE.Group();
-  body.add(box(0.55, 0.55, 0.42, mat(0x20c997), 0, 0.5, 0));
-  body.add(box(0.66, 0.46, 0.5, mat(0x63e6be), 0, 1.02, 0));
+  body.add(box(0.55, 0.55, 0.42, mat(p.coder[0]), 0, 0.5, 0));
+  body.add(box(0.66, 0.46, 0.5, mat(p.coder[1]), 0, 1.02, 0));
   body.add(eye(0.11, -0.16, 1.05, 0.25), eye(0.11, 0.16, 1.05, 0.25));
   body.add(box(0.22, 0.04, 0.03, mat(DARK), 0, 0.9, 0.26));
   body.add(
@@ -394,12 +442,12 @@ export function coderBot(): Prop {
   );
   // monkey ears, because it is a code monkey
   body.add(
-    ball(0.13, mat(0x12b886), -0.38, 1.05, 0, 1),
-    ball(0.13, mat(0x12b886), 0.38, 1.05, 0, 1),
+    ball(0.13, trim(p, p.coder[2]), -0.38, 1.05, 0, 1),
+    ball(0.13, trim(p, p.coder[2]), 0.38, 1.05, 0, 1),
   );
   const arms = [
-    box(0.12, 0.12, 0.42, mat(0x12b886), -0.36, 0.55, 0.22),
-    box(0.12, 0.12, 0.42, mat(0x12b886), 0.36, 0.55, 0.22),
+    box(0.12, 0.12, 0.42, trim(p, p.coder[2]), -0.36, 0.55, 0.22),
+    box(0.12, 0.12, 0.42, trim(p, p.coder[2]), 0.36, 0.55, 0.22),
   ];
   body.add(...arms);
   g.add(body);
@@ -435,16 +483,16 @@ export function coderBot(): Prop {
   };
 }
 
-export function testerBot(): Prop {
+export function testerBot(p: BotPalette = BOT_PALETTES[2]): Prop {
   const g = new THREE.Group();
   const body = new THREE.Group();
-  body.add(ball(0.42, mat(0xffa94d), 0, 0.5, 0, 1));
+  body.add(ball(0.42, mat(p.tester[0]), 0, 0.5, 0, 1));
   body.add(eye(0.2, 0, 0.62, 0.3)); // cyclops gremlin
   for (const s of [-1, 1]) {
-    const horn = cone(0.09, 0.3, mat(0xfff3bf), s * 0.25, 0.95, 0, 6);
+    const horn = cone(0.09, 0.3, trim(p, p.tester[1]), s * 0.25, 0.95, 0, 6);
     horn.rotation.z = -s * 0.5;
     body.add(horn);
-    body.add(box(0.14, 0.1, 0.2, mat(0xf76707), s * 0.2, 0.06, 0.05)); // feet
+    body.add(box(0.14, 0.1, 0.2, mat(p.tester[2]), s * 0.2, 0.06, 0.05)); // feet
   }
   body.add(box(0.3, 0.05, 0.04, mat(DARK), 0, 0.33, 0.37));
   // magnifying glass
@@ -466,18 +514,18 @@ export function testerBot(): Prop {
   };
 }
 
-export function droneBot(): Prop {
+export function droneBot(p: BotPalette = BOT_PALETTES[2]): Prop {
   const g = new THREE.Group();
-  const body = ball(0.36, mat(0xf06595), 0, 0, 0, 1);
+  const body = ball(0.36, mat(p.drone[0]), 0, 0, 0, 1);
   body.scale.y = 0.65;
   g.add(body, eye(0.1, -0.14, 0.02, 0.28), eye(0.1, 0.14, 0.02, 0.28));
   const props: THREE.Object3D[] = [];
   for (const s of [-1, 1]) {
     g.add(cyl(0.02, 0.02, 0.2, mat(DARK), s * 0.3, 0.27, 0, 5));
-    const p = box(0.5, 0.02, 0.07, mat(0xdee2e6), s * 0.3, 0.38, 0);
-    p.castShadow = false;
-    g.add(p);
-    props.push(p);
+    const rotor = box(0.5, 0.02, 0.07, trim(p, p.drone[1]), s * 0.3, 0.38, 0);
+    rotor.castShadow = false;
+    g.add(rotor);
+    props.push(rotor);
   }
   const pkg = box(0.24, 0.2, 0.24, mat(WOOD), 0, -0.42, 0);
   g.add(pkg, cyl(0.01, 0.01, 0.2, mat(DARK), 0, -0.25, 0, 4));
@@ -488,6 +536,15 @@ export function droneBot(): Prop {
       pkg.visible = activity > 0.02 ? Math.sin(t * 3 + g.position.x) > -0.3 : true;
     },
   };
+}
+
+/** A party hat, for parades. Sits on top of whatever it is given, slightly askew. */
+export function partyHat(color: number): THREE.Group {
+  const g = new THREE.Group();
+  const h = cone(0.13, 0.34, mat(color), 0, 0.17, 0, 8);
+  g.add(h, ball(0.04, mat(0xffffff), 0, 0.36, 0, 1));
+  g.rotation.z = -0.35;
+  return g;
 }
 
 export interface RackProp extends Prop {
