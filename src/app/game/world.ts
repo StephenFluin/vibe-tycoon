@@ -181,7 +181,7 @@ export class World {
   private dockStyle: string = '';
   private curtain = document.createElement('div');
   private piles = {
-    desk: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -7.4, -1.6, 'code'),
+    desk: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -7.4, -1.6, 'prompted'),
     inbox: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -6.3, -3.9, 'to test'),
     outbox: new WorkPile([0xffd43b, 0xfcc419, 0xffe066], -0.7, -3.9, 'tested'),
     dock: new WorkPile([0xffd43b, 0xfcc419, 0xffe066], 6.5, -2.4, 'to ship'),

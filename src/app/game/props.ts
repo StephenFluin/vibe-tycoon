@@ -621,8 +621,8 @@ export function clutter(): THREE.Group {
   ctx.fillText('THE PLAN', 70, 28);
   ctx.fillStyle = '#1b1b2f';
   ctx.font = 'bold 19px "Comic Sans MS", "Chalkboard SE", cursive, sans-serif';
-  ['1. code', '2. test (optional?)', '3. ship', '4. ???', '5. log off forever'].forEach((s, i) =>
-    ctx.fillText(s, 22, 56 + i * 22),
+  ['1. prompt', '2. paste the errors back', '3. ship', '4. ???', '5. log off forever'].forEach(
+    (s, i) => ctx.fillText(s, 22, 56 + i * 22),
   );
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;

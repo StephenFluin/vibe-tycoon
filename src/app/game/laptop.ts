@@ -121,7 +121,7 @@ export class LaptopModel {
           ? 'FULL! GO GO GO'
           : load < 0.5
             ? 'empty'
-            : `${fmt(Math.floor(code))} code  ${fmt(Math.floor(builds))} built`,
+            : `${fmt(Math.floor(code))} fresh  ${fmt(Math.floor(builds))} tested`,
         128,
         130,
       );
