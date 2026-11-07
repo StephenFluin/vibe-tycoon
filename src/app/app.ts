@@ -303,7 +303,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               </span>
             </div>
           }
-          @if (hint(); as h) {
+          @if (shownHint(); as h) {
             <div class="hint">{{ h }}</div>
           }
           @if (game.station) {
@@ -944,6 +944,7 @@ export class App implements OnDestroy {
           this.music.setScene(c.coder + c.tester + c.drone, this.game.tier);
           // each HQ has its own tune; the credits have theirs
           this.music.setStyle(this.credit() !== null ? CREDITS_TUNE : this.game.venue);
+          this.paceHint(this.hint());
         },
         // clicking back into the world means "I'm playing": put every panel away
         onLocked: () => this.closeMenus(),
@@ -1175,6 +1176,36 @@ export class App implements OnDestroy {
     return Object.entries(u.fx)
       .map(([k, v]) => `×${v} ${names[k]}`)
       .join(' · ');
+  }
+
+  /** the hint actually on screen: hint() paced so advice shows briefly, once, not forever */
+  protected readonly shownHint = signal('');
+  private hintKey = '';
+  private hintSince = 0;
+  private hintVisible = false;
+  private readonly hintLastShown = new Map<string, number>();
+
+  /**
+   * Advice appears when it changes, stays long enough to read, then goes away; the same advice
+   * does not come back for a minute. What you are doing right now (station progress, an
+   * incident, the first steps of the tutorial) is status, not advice, and stays up.
+   */
+  private paceHint(text: string) {
+    const now = performance.now();
+    // the numbers in a hint change every tick; the advice does not
+    const key = text.replace(/[\d.,]+[KMBTQaixSpOcNoDc]*/g, '#');
+    const status = !!this.game.station || /^(🧯|🚨|🔥|👉 Step|🧠 Good answer)/.test(text);
+    if (key !== this.hintKey) {
+      this.hintKey = key;
+      this.hintSince = now;
+      const last = this.hintLastShown.get(key) ?? -Infinity;
+      this.hintVisible = !!text && (status || now - last > 60_000);
+      if (this.hintVisible) this.hintLastShown.set(key, now);
+    } else if (this.hintVisible && !status && now - this.hintSince > 9_000) {
+      this.hintVisible = false;
+    }
+    const next = this.hintVisible ? text : '';
+    if (next !== this.shownHint()) this.shownHint.set(next);
   }
 
   protected hint(): string {
