@@ -70,14 +70,14 @@ export class Sfx {
       filter.frequency.value = 1400 + Math.random() * 1800;
       filter.Q.value = 1.2;
       const gain = ctx.createGain();
-      const vol = 0.09 * strength * (0.75 + Math.random() * 0.5);
+      const vol = 0.06 * strength * (0.75 + Math.random() * 0.5);
       gain.gain.setValueAtTime(vol, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
       src.connect(filter).connect(gain).connect(ctx.destination);
       src.start(t);
       src.stop(t + 0.06);
       // the little plastic tick on top of the thock
-      this.tone(2200 + Math.random() * 1500, 0.012, 'square', 0.012 * strength);
+      this.tone(2200 + Math.random() * 1500, 0.012, 'square', 0.008 * strength);
     } catch {}
   }
   ship() {

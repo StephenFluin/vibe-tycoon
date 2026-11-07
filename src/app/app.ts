@@ -706,6 +706,8 @@ export class App implements OnDestroy {
       {
         onEvent: (e) => this.onEvent(e),
         onRefresh: () => this.frame.update((n) => n + 1),
+        // clicking back into the world means "I'm playing": put every panel away
+        onLocked: () => this.closeMenus(),
       },
     );
     if (away > 5) this.world.fastForward(away);
@@ -985,6 +987,18 @@ export class App implements OnDestroy {
 
   protected toggleMouseLook() {
     this.world?.toggleMouseLook();
+  }
+
+  /** Close the shop, console and trophy case, without trying to re-grab the mouse. */
+  protected closeMenus() {
+    this.relock = false;
+    if (this.shopOpen()) this.shopOpen.set(false);
+    if (this.consoleOpen()) {
+      this.consoleOpen.set(false);
+      if (this.world) this.world.typing = false;
+    }
+    this.showTrophies.set(false);
+    (document.activeElement as HTMLElement | null)?.blur();
   }
 
   /** The ~ console: a little grey box at the bottom that takes code words. */

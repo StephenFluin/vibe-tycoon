@@ -47,6 +47,8 @@ export interface WorldHooks {
   onEvent(e: GameEvent): void;
   /** called a few times a second so the HUD can refresh */
   onRefresh(): void;
+  /** the mouse was just captured: the HUD should get its menus out of the way */
+  onLocked(): void;
 }
 
 interface StationRig {
@@ -614,6 +616,7 @@ export class World {
       () => {
         this.locked = document.pointerLockElement === this.canvas;
         this.overlay.dataset['locked'] = String(this.locked);
+        if (this.locked) this.hooks.onLocked();
         this.hooks.onRefresh();
       },
       document,
@@ -894,7 +897,7 @@ export class World {
       // bursts of a few keys with little pauses, like a real typist rather than a metronome
       while (this.typingDebt >= 1) {
         this.typingDebt -= 1 + Math.random() * 0.8;
-        this.sfx.clack(0.45);
+        this.sfx.clack(0.3);
       }
     } else {
       this.typingDebt = 0;
