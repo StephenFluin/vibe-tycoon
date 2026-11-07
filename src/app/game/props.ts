@@ -25,31 +25,116 @@ export function codeDesk(): Prop {
   // a gloriously chunky CRT
   g.add(box(1.9, 1.3, 0.9, mat(0xefe6d5), 0, 1.85, -0.25));
   g.add(box(0.7, 0.2, 0.6, mat(0xd8cdb8), 0, 1.15, -0.25));
+  // the screen is an endless chat with the model: your prompts on the right, its essays on the
+  // left, all abstract bars; it scrolls while you work, with a fixed input box at the bottom
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
+  canvas.width = 256;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#10142b';
-  ctx.fillRect(0, 0, 128, 128);
-  const colors = ['#69db7c', '#4dd8ff', '#ffd43b', '#ff8fab', '#b197fc'];
-  for (let y = 6; y < 128; y += 9) {
-    let x = 6 + Math.floor(Math.random() * 3) * 8;
-    while (x < 105 && Math.random() > 0.15) {
-      const w = 6 + Math.random() * 26;
-      ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)];
-      ctx.fillRect(x, y, w, 4);
-      x += w + 5;
+  ctx.fillRect(0, 0, 256, 1024);
+  const bar = (x: number, y: number, w: number, color: string, h = 7) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 3);
+    ctx.fill();
+  };
+  let y = 14;
+  while (y < 1024 - 40) {
+    // you: one or two short lines in a coloured bubble, right-aligned
+    const lines = 1 + Math.floor(Math.random() * 2);
+    const bw = 90 + Math.random() * 90;
+    ctx.fillStyle = '#5f3dc4';
+    ctx.beginPath();
+    ctx.roundRect(246 - bw, y, bw, lines * 13 + 10, 9);
+    ctx.fill();
+    for (let l = 0; l < lines; l++)
+      bar(246 - bw + 10, y + 7 + l * 13, bw - 20 - (l ? Math.random() * 40 : 0), '#e5dbff');
+    y += lines * 13 + 24;
+    // the model: a paragraph or two of grey, sometimes a list, sometimes a code block
+    const paras = 1 + Math.floor(Math.random() * 2);
+    for (let p = 0; p < paras; p++) {
+      if (Math.random() < 0.3) {
+        ctx.fillStyle = '#1b2140';
+        const h = 12 * 3 + 12;
+        ctx.beginPath();
+        ctx.roundRect(10, y, 214, h, 6);
+        ctx.fill();
+        for (let l = 0; l < 3; l++)
+          bar(
+            20 + (l % 2) * 14,
+            y + 8 + l * 12,
+            60 + Math.random() * 100,
+            ['#69db7c', '#4dd8ff', '#ffd43b'][l],
+            6,
+          );
+        y += h + 10;
+      } else {
+        const n = 2 + Math.floor(Math.random() * 4);
+        const bullets = Math.random() < 0.4;
+        for (let l = 0; l < n; l++) {
+          const last = l === n - 1;
+          if (bullets) bar(12, y + l * 13 + 1, 5, '#9aa5ce', 5);
+          bar(
+            bullets ? 24 : 10,
+            y + l * 13,
+            (bullets ? 190 : 210) *
+              (last ? 0.35 + Math.random() * 0.4 : 0.85 + Math.random() * 0.15),
+            '#c3c9e6',
+          );
+        }
+        y += n * 13 + 10;
+      }
     }
+    y += 16;
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.repeat.set(1, 0.6);
+  tex.repeat.set(1, 0.32);
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(1.55, 1.0),
     new THREE.MeshBasicMaterial({ map: tex }),
   );
   screen.position.set(0, 1.88, 0.205);
   g.add(screen);
+  // the input box stays put while the chat scrolls behind it
+  const input = document.createElement('canvas');
+  input.width = 256;
+  input.height = 40;
+  const ic = input.getContext('2d')!;
+  const drawInput = (cursor: boolean, busy: boolean) => {
+    ic.fillStyle = '#10142b';
+    ic.fillRect(0, 0, 256, 40);
+    ic.fillStyle = '#1e2447';
+    ic.beginPath();
+    ic.roundRect(8, 6, 240, 28, 14);
+    ic.fill();
+    ic.strokeStyle = '#4dd8ff';
+    ic.lineWidth = 2;
+    ic.stroke();
+    ic.fillStyle = '#9aa5ce';
+    ic.beginPath();
+    ic.roundRect(20, 16, busy ? 120 + Math.random() * 80 : 0, 8, 4);
+    ic.fill();
+    if (cursor) ic.fillRect(busy ? 150 : 20, 12, 3, 16);
+    // the send button
+    ic.fillStyle = '#4dd8ff';
+    ic.beginPath();
+    ic.arc(232, 20, 9, 0, Math.PI * 2);
+    ic.fill();
+  };
+  drawInput(true, false);
+  const inputTex = new THREE.CanvasTexture(input);
+  inputTex.colorSpace = THREE.SRGBColorSpace;
+  const inputBar = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.55, 0.16),
+    new THREE.MeshBasicMaterial({ map: inputTex }),
+  );
+  inputBar.position.set(0, 1.46, 0.206);
+  g.add(inputBar);
+  let blink = 0;
+  let lastCursor = true;
   g.add(box(1.2, 0.08, 0.42, mat(0x343a55), 0, 1.12, 0.38)); // keyboard
   g.add(cyl(0.13, 0.11, 0.26, mat(0xff6b6b), 1.25, 1.21, 0.3)); // mug
   // energy drink tower
@@ -67,8 +152,17 @@ export function codeDesk(): Prop {
     );
   return {
     group: g,
-    update(dt, _t, activity) {
-      tex.offset.y -= dt * activity * 1.6;
+    update(dt, t, activity) {
+      tex.offset.y -= dt * activity * 0.35;
+      // cursor blinks when idle; while you prompt, a half-typed line sits in the box
+      blink += dt;
+      const cursor = activity > 0.02 ? Math.sin(t * 20) > 0 : Math.sin(t * 4) > 0;
+      if (cursor !== lastCursor || blink > 0.25) {
+        blink = 0;
+        lastCursor = cursor;
+        drawInput(cursor, activity > 0.02);
+        inputTex.needsUpdate = true;
+      }
     },
   };
 }
