@@ -411,13 +411,15 @@ export function coderBot(): Prop {
   g.add(lid);
   // a tiny version of the main screen: the same chat, scrolling at its own pace
   const chat = chatTexture(0.08);
-  // two-sided, so you can see what they are up to from the front as well
+  // the screen is on the monkey's side of the lid, like an actual laptop; the monkeys face the
+  // wall, so from the room you look over their shoulders at it
   const tiny = new THREE.Mesh(
     new THREE.PlaneGeometry(0.44, 0.26),
-    new THREE.MeshBasicMaterial({ map: chat, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ map: chat }),
   );
-  tiny.position.set(0, 0.47, 0.581);
+  tiny.position.set(0, 0.47, 0.538);
   tiny.rotation.x = 0.25;
+  tiny.rotateY(Math.PI);
   g.add(tiny);
   const seed = Math.random() * 10;
   return {

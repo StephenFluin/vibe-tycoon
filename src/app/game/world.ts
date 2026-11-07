@@ -1240,7 +1240,7 @@ export class World {
         this.botHome(kind, i, home);
         slot.prop.group.position.copy(home);
         if (kind === 'drone') slot.prop.group.rotation.y = this.t * 0.45 + i;
-        else if (kind === 'coder') slot.prop.group.rotation.y = Math.PI / 2;
+        else if (kind === 'coder') slot.prop.group.rotation.y = -Math.PI / 2;
         slot.prop.update(dt, this.t, activity);
       });
       this.setCount(kind, g.counts[kind]);
