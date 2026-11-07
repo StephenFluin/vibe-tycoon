@@ -79,7 +79,7 @@ const CREDITS = [
   'Person Who Named It "Vibe Tower"',
   'Stunt Double for the Rocket',
 ];
-const CREDIT_SECONDS = 1.9;
+
 const SETTINGS_KEY = 'vibe-tycoon-settings';
 
 @Component({
@@ -1229,13 +1229,15 @@ export class App implements OnDestroy {
   /** Roll the credits: the parade in the world, the roles up here, then the win screen. */
   private startCredits() {
     this.closeMenus();
-    this.world?.startParade();
+    // the roles are paced to the parade: a long roster means a slower roll, within reason
+    const seconds = this.world?.startParade() ?? 30;
+    const step = Math.min(3.2, Math.max(1.6, seconds / (CREDITS.length + 2)));
     this.credit.set(-1);
     this.creditTimer = setInterval(() => {
       const next = (this.credit() ?? -1) + 1;
       if (next >= CREDITS.length + 1) this.finishCredits();
       else this.credit.set(next);
-    }, CREDIT_SECONDS * 1000);
+    }, step * 1000);
   }
 
   protected finishCredits() {

@@ -15,7 +15,7 @@ import {
 } from './content';
 import { fmt, money } from './format';
 import { Game, GameEvent } from './game';
-import { ball, box, clamp, damp, glow, label, Label, mat, torus } from './helpers';
+import { ball, box, clamp, cone, cyl, damp, glow, label, Label, mat, torus } from './helpers';
 import { LaptopModel } from './laptop';
 import { AppMountain, WorkPile } from './piles';
 import { PlayerRig, Pose } from './player';
@@ -253,8 +253,14 @@ export class World {
   typing = false;
   /** the end-of-game parade: the camera is ours, the player's is not */
   private parade: {
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
     group: THREE.Group;
-    marchers: { prop: Prop; speed: number; y: number; bob: number }[];
+    marchers: { prop: Prop; y: number; bob: number }[];
+    speed: number;
+    falls: THREE.Texture;
+    mist: THREE.BufferGeometry;
+    done: boolean;
   } | null = null;
   private paradeBurst = 0;
   /** which keys do what; the settings menu can change them */
@@ -790,74 +796,286 @@ export class World {
 
   // ---------------------------------------------------------------- the credits parade
 
-  /** Everyone who works here marches past the camera. Loops until stopParade(). */
-  startParade() {
-    if (this.parade) return;
+  /**
+   * Somewhere green, far from the office: a meadow by a waterfall. Everyone you ever hired
+   * walks past the camera once, in ranks, you at the back. Returns how long the walk takes.
+   */
+  startParade(): number {
+    if (this.parade) return 0;
     this.releaseMouse();
     this.target = null;
     this.keys.clear();
+    this.game.station = null;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9fd8ff);
+    scene.fog = new THREE.Fog(0xcfe9f5, 60, 220);
+    scene.add(new THREE.HemisphereLight(0xdff5ff, 0x4f8a3a, 1.4));
+    const sun = new THREE.DirectionalLight(0xfff2d0, 2.2);
+    sun.position.set(-20, 30, 15);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, {
+      left: -30,
+      right: 30,
+      top: 30,
+      bottom: -30,
+      near: 1,
+      far: 100,
+    });
+    scene.add(sun);
+
+    // meadow
+    const grassTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#5fae4c';
+      g.fillRect(0, 0, 128, 128);
+      for (let k = 0; k < 500; k++) {
+        g.fillStyle = ['#56a344', '#6abb56', '#4e9a3d', '#79c463'][k % 4];
+        g.fillRect(Math.random() * 128, Math.random() * 128, 2, 3);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(60, 60);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(400, 400),
+      new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+    // the path they walk along, worn into the grass
+    const path = box(400, 0.04, 3.2, mat(0xb08d57), 0, 0.02, 0);
+    path.castShadow = false;
+    scene.add(path);
+
+    // the cliff and the waterfall behind the path
+    const rock = mat(0x6f6a7a, { roughness: 1 });
+    scene.add(
+      box(44, 20, 12, rock, 2, 10, -30),
+      box(22, 26, 10, rock, -22, 13, -34),
+      box(26, 15, 10, rock, 30, 7.5, -33),
+    );
+    for (let k = 0; k < 14; k++) {
+      const r = ball(
+        1 + Math.random() * 1.6,
+        rock,
+        -16 + k * 2.6 + Math.random(),
+        0.5,
+        -22 + Math.random() * 2,
+        1,
+      );
+      r.scale.y = 0.6;
+      scene.add(r);
+    }
+    const foam = document.createElement('canvas');
+    foam.width = 64;
+    foam.height = 256;
+    const fc = foam.getContext('2d')!;
+    fc.fillStyle = '#9fd8ff';
+    fc.fillRect(0, 0, 64, 256);
+    for (let k = 0; k < 90; k++) {
+      fc.fillStyle = k % 3 ? 'rgba(255,255,255,0.85)' : 'rgba(205,240,255,0.9)';
+      fc.fillRect(
+        Math.random() * 64,
+        Math.random() * 256,
+        2 + Math.random() * 4,
+        8 + Math.random() * 30,
+      );
+    }
+    const foamTex = new THREE.CanvasTexture(foam);
+    foamTex.wrapT = THREE.RepeatWrapping;
+    foamTex.colorSpace = THREE.SRGBColorSpace;
+    const falls = new THREE.Mesh(
+      new THREE.PlaneGeometry(7, 20),
+      new THREE.MeshStandardMaterial({
+        map: foamTex,
+        transparent: true,
+        opacity: 0.92,
+        roughness: 0.2,
+      }),
+    );
+    falls.position.set(4, 10, -23.9);
+    scene.add(falls);
+    // the plunge pool and the stream it feeds, off to the right
+    const water = new THREE.MeshStandardMaterial({
+      color: 0x4dabf7,
+      transparent: true,
+      opacity: 0.85,
+      roughness: 0.15,
+      metalness: 0.2,
+    });
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(7, 24), water);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(4, 0.05, -19);
+    scene.add(pool);
+    const stream = box(60, 0.08, 3, water, 36, 0.04, -12);
+    stream.rotation.y = -0.18;
+    stream.castShadow = false;
+    scene.add(stream);
+    // mist at the bottom of the falls
+    const mistGeo = new THREE.BufferGeometry();
+    const mistPts = new Float32Array(160 * 3);
+    for (let k = 0; k < 160; k++)
+      mistPts.set([1 + Math.random() * 6, Math.random() * 6, -22 + Math.random() * 5], k * 3);
+    mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPts, 3));
+    const mist = new THREE.Points(
+      mistGeo,
+      new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.9,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+      }),
+    );
+    scene.add(mist);
+
+    // the forest, on both sides and up the slopes, never on the path
+    const trunk = mat(0x6d4c2f);
+    const leafMats = [0x2f9e44, 0x37b24d, 0x2b8a3e, 0x51a351].map((c) => mat(c));
+    for (let k = 0; k < 160; k++) {
+      const x = -120 + Math.random() * 240;
+      const z = Math.random() < 0.55 ? 5 + Math.random() * 16 : -8 - Math.random() * 12;
+      if (Math.abs(x - 4) < 9 && z < -10) continue; // leave the falls visible
+      const h = 3 + Math.random() * 4;
+      const t = new THREE.Group();
+      t.add(cyl(0.25, 0.35, h * 0.4, trunk, 0, h * 0.2, 0, 6));
+      const leaf = leafMats[k % 4];
+      t.add(
+        cone(h * 0.45, h * 0.9, leaf, 0, h * 0.75, 0, 7),
+        cone(h * 0.35, h * 0.7, leaf, 0, h * 1.15, 0, 7),
+      );
+      t.position.set(x, 0, z);
+      t.rotation.y = Math.random() * 6;
+      scene.add(t);
+    }
+    // far mountains and a few clouds
+    for (let k = 0; k < 9; k++) {
+      const m = cone(
+        28 + Math.random() * 18,
+        40 + Math.random() * 30,
+        mat(k % 2 ? 0x8a9bb0 : 0x7d8ea3),
+        -150 + k * 38,
+        10,
+        -110 - Math.random() * 40,
+        6,
+      );
+      m.castShadow = false;
+      scene.add(m);
+    }
+    for (let k = 0; k < 10; k++) {
+      const c = cloud();
+      c.position.set(-100 + k * 24, 28 + Math.random() * 12, -70 - Math.random() * 60);
+      c.scale.setScalar(2 + Math.random() * 2);
+      scene.add(c);
+    }
+
+    // the parade: everyone you own, five abreast, in the order you hired them
     const group = new THREE.Group();
-    const marchers: { prop: Prop; speed: number; y: number; bob: number }[] = [];
-    const lineup: (() => Prop)[] = [];
-    for (let i = 0; i < 5; i++) lineup.push(coderBot);
-    for (let i = 0; i < 4; i++) lineup.push(testerBot);
-    lineup.push(roombaCat);
-    for (let i = 0; i < 4; i++) lineup.push(droneBot);
-    lineup.push(investor);
-    for (let i = 0; i < 3; i++) lineup.push(coderBot, testerBot);
-    // and you, bringing up the rear
+    const marchers: { prop: Prop; y: number; bob: number }[] = [];
+    const counts = this.game.counts;
+    const roster: [() => Prop, number, number][] = [
+      [coderBot, Math.min(counts.coder, 200), 0],
+      [testerBot, Math.min(counts.tester, 200), 0],
+      [droneBot, Math.min(counts.drone, 200), 3],
+    ];
+    const RANK = 1.5;
+    let x = -14;
+    const place = (make: () => Prop, y: number, scale = 1) => {
+      const prop = make();
+      prop.group.position.set(x, y, 0);
+      prop.group.rotation.y = Math.PI / 2;
+      prop.group.scale.setScalar(scale);
+      group.add(prop.group);
+      marchers.push({ prop, y, bob: Math.random() * 6 });
+      return prop;
+    };
+    for (const [make, n, y] of roster) {
+      for (let k = 0; k < n; k++) {
+        const col = k % 5;
+        const prop = place(make, y + (y ? (col % 2) * 0.6 : 0));
+        prop.group.position.z = (col - 2) * 1.1;
+        if (col === 4) x -= RANK;
+      }
+      if (n > 0) x -= 4;
+    }
+    // the cat, the investor if you ever met one, and you
+    place(roombaCat, 0, 1.3);
+    x -= 3;
+    if (this.game.stats.investors > 0) {
+      place(investor, 0);
+      x -= 3;
+    }
     const you = new PlayerRig();
     you.setImplants(this.game.implants);
-    const spacing = 2.4;
-    lineup.forEach((make, i) => {
-      const prop = make();
-      const flying = make === droneBot;
-      prop.group.position.set(-6 - i * spacing, flying ? 2.6 : 0, 1.2);
-      prop.group.rotation.y = Math.PI / 2;
-      prop.group.scale.setScalar(make === roombaCat ? 1.3 : 1);
-      group.add(prop.group);
-      marchers.push({ prop, speed: 2.4, y: flying ? 2.6 : 0, bob: Math.random() * 6 });
-    });
-    you.root.position.set(-6 - lineup.length * spacing, 0, 1.2);
+    you.root.position.set(x, 0, 0);
     you.root.rotation.y = Math.PI / 2;
     group.add(you.root);
     marchers.push({
       prop: { group: you.root, update: (dt) => you.update(dt, 'walk', 0) },
-      speed: 2.4,
       y: 0,
       bob: 0,
     });
-    this.scene.add(group);
-    this.parade = { group, marchers };
-    // a fixed seat for the show: a little back from centre, looking across the office
-    this.pos.set(0, 0, 7.4);
-    this.yaw = 0;
-    this.pitch = -0.08;
-    this.game.station = null;
+    scene.add(group);
+
+    const camera = new THREE.PerspectiveCamera(60, this.camera.aspect, 0.1, 500);
+    camera.position.set(0, 2.4, 11);
+    camera.lookAt(0, 1.6, -4);
+
+    // everyone passes the camera once; pace the walk so it lasts about half a minute
+    const length = 14 - x;
+    const speed = clamp(length / 34, 2.2, 7);
+    this.parade = {
+      scene,
+      camera,
+      group,
+      marchers,
+      speed,
+      falls: foamTex,
+      mist: mistGeo,
+      done: false,
+    };
+    return (length + 14) / speed;
+  }
+
+  /** true once the last marcher has walked out of frame */
+  get paradeDone() {
+    return !!this.parade?.done;
   }
 
   stopParade() {
-    if (!this.parade) return;
-    this.scene.remove(this.parade.group);
     this.parade = null;
   }
 
   private updateParade(dt: number) {
     const p = this.parade!;
-    const span = (p.marchers.length + 4) * 2.4;
+    let anyLeft = false;
     for (const m of p.marchers) {
       const g = m.prop.group;
-      g.position.x += m.speed * dt;
-      // wrap round the back so the parade never ends
-      if (g.position.x > 12) g.position.x -= span;
-      g.position.y = m.y + (m.y > 0 ? Math.sin(this.t * 2 + m.bob) * 0.25 : 0);
+      g.position.x += p.speed * dt;
+      if (g.position.x < 16) anyLeft = true;
+      if (m.y > 0) g.position.y = m.y + Math.sin(this.t * 2 + m.bob) * 0.25;
       m.prop.update(dt, this.t, 1);
     }
-    // confetti, continuously, because this is a big deal
+    p.done = !anyLeft;
+    p.falls.offset.y += dt * 0.9;
+    const pos = p.mist.attributes['position'] as THREE.BufferAttribute;
+    for (let k = 0; k < pos.count; k++) {
+      let y = pos.getY(k) + dt * (0.8 + (k % 4) * 0.3);
+      if (y > 7) y = 0;
+      pos.setY(k, y);
+    }
+    pos.needsUpdate = true;
     this.paradeBurst -= dt;
     if (this.paradeBurst <= 0) {
-      this.paradeBurst = 0.35;
-      this.burst(-8 + Math.random() * 16, 4 + Math.random() * 2, -2 + Math.random() * 4, 14);
+      this.paradeBurst = 0.5;
+      this.burst(-6 + Math.random() * 12, 4 + Math.random() * 2, 1 + Math.random() * 3, 12);
     }
   }
 
@@ -941,11 +1159,18 @@ export class World {
     const h = this.canvas.clientHeight;
     r.setScissorTest(false);
     r.setViewport(0, 0, w, h);
+    if (this.parade) {
+      // the credits happen somewhere else entirely
+      this.parade.camera.aspect = this.camera.aspect;
+      this.parade.camera.updateProjectionMatrix();
+      r.setClearColor(0x9fd8ff);
+      r.clear();
+      r.render(this.parade.scene, this.parade.camera);
+      return;
+    }
     r.setClearColor(this.sky);
     r.clear();
     r.render(this.scene, this.camera);
-    // during the credits the camera is not yours, so neither are the hands or the body-cam
-    if (this.parade) return;
     // hands go on top of everything, so they get a fresh depth buffer
     r.clearDepth();
     r.render(this.hands.scene, this.hands.camera);
@@ -1568,6 +1793,9 @@ export class World {
 
   /** Confetti. */
   private burst(x: number, y: number, z: number, n: number) {
+    if (this.parade && this.particles.parent !== this.parade.scene)
+      this.parade.scene.add(this.particles);
+    else if (!this.parade && this.particles.parent !== this.scene) this.scene.add(this.particles);
     for (let i = 0; i < n; i++) {
       this.spawn(
         x,
