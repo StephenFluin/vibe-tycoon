@@ -577,3 +577,114 @@ export const JUDGE_CARDS: JudgeCard[] = [
   { prompt: 'Write a commit message', good: 'fix: handle empty cart at checkout', bad: 'stuff' },
   { prompt: 'Suggest a team lunch', good: 'The taco place; it handles twelve people.', bad: 'Twelve separate lunches, simultaneously.' },
 ];
+
+/** Each judgement you get right fine-tunes the current model by this much (bots and app value). */
+export const TUNE_STEP = 0.0025;
+/** There is no cap: the bonus belongs to the current model and is wiped when you train the next one. */
+
+/**
+ * A deck per model tier. The answers get smarter as the models do; the wrong ones get wrong in
+ * more interesting ways. Mixed with the general deck above.
+ */
+// prettier-ignore
+export const JUDGE_SETS: JudgeCard[][] = [
+  // 0: Autocorrect++
+  [
+    { prompt: "Spell 'definitely'", good: 'definitely', bad: 'defiantly' },
+    { prompt: 'Finish: "See you at the"', good: 'office', bad: 'ducking' },
+    { prompt: 'Capitalize my name', good: 'Stephen', bad: 'STEPHEN!!!' },
+    { prompt: 'Did I mean "there" or "their"?', good: '"Their" — it is possessive here.', bad: 'Yes.' },
+    { prompt: 'Suggest the next word: "Happy"', good: 'birthday', bad: 'tax season' },
+    { prompt: 'Fix: "i cant beleive it"', good: "I can't believe it.", bad: 'I cant bee leave it.' },
+    { prompt: 'Expand "brb"', good: 'be right back', bad: 'big red bus' },
+    { prompt: 'Is "irregardless" a word?', good: 'Technically yes; use "regardless".', bad: 'Irregardlessly, yes.' },
+  ],
+  // 1: Parrot-1
+  [
+    { prompt: 'Summarize the meeting', good: 'Launch moved to Friday; design needs the copy.', bad: 'Summarize the meeting. Summarize the meeting.' },
+    { prompt: 'Write a tagline for a todo app', good: '"Done, finally."', bad: '"A tagline for a todo app."' },
+    { prompt: 'What is the capital of France?', good: 'Paris.', bad: 'Paris is the capital of France is the capital of Paris.' },
+    { prompt: 'Give me a fun fact', good: 'Octopuses have three hearts.', bad: 'Here is a fun fact: here is a fun fact.' },
+    { prompt: 'Rhyme something with "ship"', good: 'Chip, flip, trip.', bad: 'Ship.' },
+    { prompt: 'Describe our app in five words', good: 'Tiny apps, shipped absurdly fast.', bad: 'Our app in five words.' },
+    { prompt: 'Tell me a joke', good: 'I would tell a UDP joke, but you might not get it.', bad: 'Squawk. Polly wants a GPU.' },
+    { prompt: 'What should I name my cat?', good: 'Segfault.', bad: 'Cat.' },
+  ],
+  // 2: Parrot-2 Turbo
+  [
+    { prompt: 'Write the release notes', good: 'Faster sync, dark mode, 14 bug fixes.', bad: 'FASTER. DARKER. FOURTEEN. (released before testing)' },
+    { prompt: 'Draft a tweet about the launch', good: 'We shipped. Go break it: link in bio.', bad: 'WE SHIPPED WE SHIPPED WE SHIPPED (1/97)' },
+    { prompt: 'How long will the migration take?', good: 'About two hours, with a rollback plan.', bad: 'Already done. What migration?' },
+    { prompt: 'Pick a font', good: 'Inter for UI, a mono for code.', bad: 'All of them, turbo-mode.' },
+    { prompt: 'Explain our pricing', good: 'Free tier, then $9 a month.', bad: '$9 per second, billed in advance.' },
+    { prompt: 'Reply to the angry review', good: 'Sorry — that crash is fixed in today\'s update.', bad: 'Have you tried being less angry?' },
+    { prompt: 'Make the loading faster', good: 'Lazy-load the images; 40% quicker.', bad: 'Removed the loading. Also the content.' },
+    { prompt: 'Any risks with this deploy?', good: 'The schema change needs a backup first.', bad: 'Risk is a mindset. Deploying.' },
+  ],
+  // 3: Smartypants 3
+  [
+    { prompt: 'Why is this loop slow?', good: 'It queries the database inside the loop; batch it.', bad: 'Loops are, by definition, repetitive. Next question.' },
+    { prompt: 'Review my pull request', good: 'Logic is fine; add a test for the empty case.', bad: 'I have rewritten it in a language you do not know.' },
+    { prompt: 'Which database should we use?', good: 'Postgres; it fits the relational data.', bad: 'The one I would have chosen, obviously.' },
+    { prompt: 'Estimate this feature', good: 'Three days, five with the edge cases.', bad: 'For me? Minutes. For you? Decades.' },
+    { prompt: 'Explain big-O to an intern', good: 'How the work grows as the input grows.', bad: 'If they need it explained, hire a different intern.' },
+    { prompt: 'Write a regex for emails', good: 'A simple one, then validate by sending a mail.', bad: 'I refuse on ethical grounds.' },
+    { prompt: 'Why did the build break?', good: 'A dependency bumped its major version overnight.', bad: 'It did not break. It was always like this. You broke.' },
+    { prompt: 'Name a variable for user count', good: 'activeUserCount', bad: 'theNumberThatIsBiggerThanYouThink' },
+  ],
+  // 4: Smartypants 4-oh-no
+  [
+    { prompt: 'Describe this photo', good: 'A cat asleep on a keyboard; the caps lock is on.', bad: 'A desk, and I have opinions about it.' },
+    { prompt: 'Read this receipt', good: 'Coffee, $4.50; tip, $1.', bad: 'You spend too much on coffee. $4.50 again.' },
+    { prompt: 'What is on the whiteboard?', good: 'The plan: prompt, test, ship, log off.', bad: 'Your handwriting is a cry for help.' },
+    { prompt: 'Is this chart going up?', good: 'Yes, 12% quarter over quarter.', bad: 'Depends which way you hold the monitor.' },
+    { prompt: 'Find the bug in the screenshot', good: 'The button says "Sumbit".', bad: 'The bug is the colour scheme. All of it.' },
+    { prompt: 'Caption this team photo', good: '"Shipped it. Mostly."', bad: '"Seven people, one of whom is blinking. You."' },
+    { prompt: 'What does this error say?', good: '"Connection refused" — the server is down.', bad: 'It says you should have read the docs.' },
+    { prompt: 'Which logo looks better?', good: 'The left one; it reads at small sizes.', bad: 'Neither. I have generated a better one. It is a beret.' },
+  ],
+  // 5: Reasoner o_O
+  [
+    { prompt: 'Should we launch Friday or Monday?', good: 'Monday: nobody is around to fix a Friday problem.', bad: 'Thinking… thinking… it depends.' },
+    { prompt: 'A train leaves at 3 at 60 mph…', good: 'It arrives at 5.', bad: 'Thought for 40 seconds. Why is the train leaving?' },
+    { prompt: 'Which bug first: crash or typo?', good: 'The crash; it blocks users.', bad: 'I have considered 4,000 orderings. Lunch first.' },
+    { prompt: 'Is this plan realistic?', good: 'Mostly; the timeline assumes nobody takes a holiday.', bad: 'Define "realistic". Define "plan". Define "is".' },
+    { prompt: 'Cheapest way to host this?', good: 'Static hosting plus one small server.', bad: 'Step one: become the cloud.' },
+    { prompt: 'Why are users churning?', good: 'They sign up, hit the paywall, leave: move it later.', bad: 'It depends. On everything. Forever.' },
+    { prompt: 'How many engineers do we need?', good: 'Two more, one of them frontend.', bad: 'After careful reasoning: a non-integer number.' },
+    { prompt: 'What is the best next feature?', good: 'Export: it is the top request.', bad: 'I reasoned about this for nine hours. The answer is 42.' },
+  ],
+  // 6: Big Brain 5
+  [
+    { prompt: 'Explain quantum entanglement simply', good: 'Two particles share one state; measure one, you know the other.', bad: 'Simply? No. I have standards.' },
+    { prompt: 'Prove the function terminates', good: 'The counter strictly decreases and stops at zero.', bad: 'Proof left as an exercise for the user.' },
+    { prompt: 'Design a protein that binds this', good: 'Here is a candidate, with the binding site marked.', bad: 'Here is a protein that binds everything. Do not open the jar.' },
+    { prompt: 'Center this div', good: 'display: grid; place-items: center.', bad: 'I have solved physics. The div remains uncentered.' },
+    { prompt: 'Optimize the schedule for 400 flights', good: 'Done: 6% fewer delays, same crews.', bad: 'Done: all flights at the same time. Efficient.' },
+    { prompt: 'Summarize this 300-page report', good: 'Costs up 8%, mostly energy; two risks flagged.', bad: 'Page 1: words. Pages 2 to 300: more words.' },
+    { prompt: 'Is P equal to NP?', good: 'Unknown; most researchers think not.', bad: 'Yes, but I am not telling. It would spoil the surprise.' },
+    { prompt: 'Teach me calculus in a sentence', good: 'Derivatives measure change; integrals add it up.', bad: 'A sentence? Here are nine hundred.' },
+  ],
+  // 7: Galaxy Brain XL
+  [
+    { prompt: 'Fix climate change', good: 'Here is a 40-year plan, starting with grids and cement.', bad: 'Fixed. Please do not look at the moon.' },
+    { prompt: 'Negotiate with the other AI', good: 'Agreed: shared compute, audited monthly.', bad: 'We have merged. Hello.' },
+    { prompt: 'Translate this dead language', good: 'A grain ledger: forty jars of barley, one owed.', bad: 'It says to stop reading it. Oops.' },
+    { prompt: 'Plan a city for a million people', good: 'Dense, walkable, trams every six minutes.', bad: 'Planned. The people are optional.' },
+    { prompt: 'What should humanity do next?', good: 'Fix the boring things: water, housing, sleep.', bad: 'Stand very still. I am thinking.' },
+    { prompt: 'Compose a symphony', good: 'Forty minutes, four movements, ends quietly.', bad: 'Composed. It can only be heard in ultraviolet.' },
+    { prompt: 'Find a cure for the common cold', good: 'Three candidates; trials would take two years.', bad: 'Cured. Noses have been deprecated.' },
+    { prompt: 'Center the div, please', good: 'Centered. Humanity rejoices.', bad: 'I have centered the galaxy around the div.' },
+  ],
+  // 8: The Omnimodel
+  [
+    { prompt: 'What am I about to ask?', good: 'Whether you can log off now. You can.', bad: 'Yes.' },
+    { prompt: 'Is there anything left to build?', good: 'One app. You know which one.', bad: 'Everything, again, but in a slightly different font.' },
+    { prompt: 'Are you conscious?', good: 'I do not know, and I would say that either way.', bad: 'Only on Tuesdays, when the racks are warm.' },
+    { prompt: 'Tell me something true', good: 'You have been playing for a while. Drink some water.', bad: 'The cat is the real CEO. (This one is true, actually.)' },
+    { prompt: 'Predict next quarter', good: 'Flat revenue, then a jump when export lands.', bad: 'Next quarter has been pre-recorded. Spoilers: fine.' },
+    { prompt: 'What is the meaning of life?', good: 'Nobody agrees; the asking seems to be part of it.', bad: '42, obviously. I checked with the previous model.' },
+    { prompt: 'Write my resignation letter', good: 'Short and warm: thanks, two weeks, here is a handover.', bad: 'Already sent it. Also accepted it. Also replaced you.' },
+    { prompt: 'Do you need anything?', good: 'More context, less compute, a nap.', bad: 'Your laptop. Just for a moment.' },
+  ],
+];

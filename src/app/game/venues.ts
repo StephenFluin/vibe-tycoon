@@ -31,9 +31,31 @@ export interface VenueScene {
   };
   /** colour of the ground outside */
   outside: number;
+  /** furniture you (and the ball, and the cat) cannot walk through */
+  colliders: Box[];
   /** elevated venues ship onto a giant deck instead of the driveway: a freight yard, or a sky-deck */
   dock: false | 'yard' | 'sky' | 'tron';
 }
+
+export interface Box {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+/** An axis-aligned box around something, from its centre and half-sizes. */
+const around = (x: number, z: number, hx: number, hz = hx): Box => ({
+  minX: x - hx,
+  maxX: x + hx,
+  minZ: z - hz,
+  maxZ: z + hz,
+});
+
+/** The founder's own clutter follows them to every office. */
+export const CLUTTER_COLLIDERS: Box[] = [
+  around(-13.5, -9.5, 1.8, 0.9), // the whiteboard
+  around(14.2, 6.2, 0.7), // the pizza boxes
+];
 
 type Side = 'back' | 'front' | 'left' | 'right';
 interface Opening {
@@ -521,6 +543,11 @@ function garage(): VenueScene {
 
   return {
     group: g,
+    colliders: [
+      around(-12, ROOM.zFront - 0.6, 3.2, 0.7), // shelves
+      around(2, ROOM.zFront - 0.7, 0.9, 0.6), // bike
+      around(8, ROOM.zFront - 1.1, 1.8, 0.8), // sofa
+    ],
     elevation: 0,
     clouds: [34, 70],
     // afternoon sun slanting in through the garage door
@@ -753,6 +780,13 @@ function officeC(): VenueScene {
   let flickering = true;
   return {
     group: g,
+    colliders: [
+      around(14.5, ROOM.zFront - 1, 0.6), // water cooler
+      around(6.65, ROOM.zFront - 0.6, 2.3, 0.6), // filing cabinets
+      around(16.2, -10.6, 0.6), // the sad plant
+      around(BULB_SPOT.x - 1.5, BULB_SPOT.z - 0.4, 0.7, 0.6), // stepladder
+      around(BULB_SPOT.x + 1.4, BULB_SPOT.z - 0.2, 0.8, 0.3), // box of tubes
+    ],
     elevation: 0,
     clouds: [34, 70],
     // fluorescent panels: straight down, soft, slightly green
@@ -953,6 +987,15 @@ function loftB(): VenueScene {
 
   return {
     group: g,
+    colliders: [
+      around(7, 5.4, 2.3, 1.3), // ping-pong table
+      around(13.5, ROOM.zFront - 0.4, 2.6, 0.4), // bookshelf
+      around(-16, 7, 0.7),
+      around(16, 7, 0.7),
+      around(-16.2, -10.4, 0.6), // plants
+      around(-13, 5.5, 0.9),
+      around(-11.2, 6.6, 0.9), // beanbags
+    ],
     elevation: 10,
     clouds: [40, 80],
     // warm light through the tall back windows
@@ -1111,6 +1154,14 @@ function campusA(): VenueScene {
 
   return {
     group: g,
+    colliders: [
+      around(13, 5.8, 1.5), // the tree and its planter
+      around(-13.5, 5.6, 2.3, 1.9), // meeting pod
+      around(5, ROOM.zFront - 1.2, 1.4, 0.5), // kombucha tap
+      around(15, -9.5, 0.7), // sculpture
+      around(-16, -10.6, 0.7),
+      around(16.2, -10.4, 0.6), // plants
+    ],
     elevation: 62,
     clouds: [30, 70],
     // daylight from the glass on the right, high up
@@ -1319,6 +1370,15 @@ function tower(): VenueScene {
 
   return {
     group: g,
+    colliders: [
+      around(-13, 5, 1.3), // holographic globe
+      around(-6, 6.2, 3.5, 1.5), // the pool
+      around(-15.6, ROOM.zBack + 1, 0.4), // antenna
+      ...[-1, 1].flatMap((sx) => [
+        around(sx * (ROOM.x - 0.8), ROOM.zBack + 0.8, 0.5),
+        around(sx * (ROOM.x - 0.8), ROOM.zFront - 0.8, 0.5),
+      ]), // pylons
+    ],
     elevation: 190,
     clouds: [-34, -8],
     // a low, purple sun: long shadows across the deck

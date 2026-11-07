@@ -40,7 +40,7 @@ import {
   testerBot,
 } from './props';
 import { Sfx } from './sfx';
-import { buildVenue, city, loadingDock, ROOM, VenueScene } from './venues';
+import { Box, buildVenue, city, CLUTTER_COLLIDERS, loadingDock, ROOM, VenueScene } from './venues';
 import { Viewmodel } from './viewmodel';
 
 /** Every rebindable key, as a KeyboardEvent.code. */
@@ -54,6 +54,7 @@ export interface Binds {
   trophies: string;
   mouseLook: string;
   console: string;
+  settings: string;
 }
 export const DEFAULT_BINDS: Binds = {
   forward: 'KeyW',
@@ -65,6 +66,7 @@ export const DEFAULT_BINDS: Binds = {
   trophies: 'KeyT',
   mouseLook: 'KeyM',
   console: 'Backquote',
+  settings: 'KeyO',
 };
 export const BIND_LABELS: Record<keyof Binds, string> = {
   forward: 'Walk forward',
@@ -76,6 +78,7 @@ export const BIND_LABELS: Record<keyof Binds, string> = {
   trophies: 'Trophy case',
   mouseLook: 'Toggle mouse-look',
   console: 'Cheat console',
+  settings: 'Settings',
 };
 
 export interface WorldHooks {
@@ -102,12 +105,6 @@ interface Slot {
   prop: Prop;
   grow: number;
 }
-interface Box {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
 
 const SIGN_COLORS: Record<FixedStationId, string> = {
   code: '#63e6be',
@@ -122,7 +119,7 @@ const APP_COLORS = [0xff6b6b, 0xffd43b, 0x69db7c, 0x4dd8ff, 0xb197fc, 0xff8fab, 
 const MAX_BOTS_SHOWN = 12;
 const MAX_RACKS_SHOWN = 14;
 const PARTICLES = 240;
-const BOUNDS = { x: 17.0, zMin: -9.2, zMax: 7.8 };
+const BOUNDS = { x: 17.25, zMin: -9.4, zMax: 8.0 };
 const YOGA_R = 0.75;
 const WALL_LINES = [
   'Your fear of falling behind drives you back to work.',
@@ -192,7 +189,9 @@ export class World {
   private bodyRect: { x: number; y: number; w: number; h: number } | null = null;
   private implantKey = '';
   private marker: THREE.Mesh;
+  /** solid things: the stations and coffee machine always, plus whatever the venue adds */
   private colliders: Box[] = [];
+  private baseColliders: Box[] = [];
 
   private stations: StationRig[] = [];
   private lab!: LabProp;
@@ -355,12 +354,13 @@ export class World {
     this.coffee.group.position.set(COFFEE_SPOT.x, 0, COFFEE_SPOT.z);
     this.coffee.group.rotation.y = 0.9;
     this.scene.add(this.coffee.group);
-    this.colliders.push({
+    this.baseColliders.push({
       minX: COFFEE_SPOT.x - 0.95,
       maxX: COFFEE_SPOT.x + 0.95,
       minZ: COFFEE_SPOT.z - 0.95,
       maxZ: COFFEE_SPOT.z + 0.95,
     });
+    this.baseColliders.push(...CLUTTER_COLLIDERS);
 
     this.cat = roombaCat();
     this.cat.group.position.set(6, 0, 4);
@@ -489,7 +489,7 @@ export class World {
       this.scene.add(prop.group);
       if (def.id === 'lab') this.lab = prop as LabProp;
       const [hw, back, front] = footprints[def.id];
-      this.colliders.push({
+      this.baseColliders.push({
         minX: def.x - hw,
         maxX: def.x + hw,
         minZ: def.z - back,
@@ -562,6 +562,7 @@ export class World {
     if (this.venue) this.scene.remove(this.venue.group);
     const v = (this.venue = buildVenue(level));
     this.scene.add(v.group);
+    this.colliders = [...this.baseColliders, ...v.colliders];
     this.hemi.intensity = v.light.hemi;
     this.hemi.color.setHex(v.light.sky);
     this.hemi.groundColor.setHex(v.light.ground);
@@ -1125,8 +1126,11 @@ export class World {
 
   /** Push the player back out of anything solid. */
   private collide() {
-    const p = this.pos;
-    const r = PLAYER_RADIUS;
+    this.pushOut(this.pos, PLAYER_RADIUS);
+  }
+
+  /** Push any round thing of radius r out of the furniture. */
+  private pushOut(p: THREE.Vector3, r: number) {
     for (const c of this.colliders) {
       if (p.x <= c.minX - r || p.x >= c.maxX + r || p.z <= c.minZ - r || p.z >= c.maxZ + r)
         continue;
@@ -1354,8 +1358,15 @@ export class World {
     const d = Math.hypot(dx, dz);
     if (d < 0.3) this.catTarget.set(-9 + Math.random() * 21, 0, -1 + Math.random() * 7);
     else {
+      const wasX = cat.x;
+      const wasZ = cat.z;
       cat.x += (dx / d) * 1.3 * dt;
       cat.z += (dz / d) * 1.3 * dt;
+      this.pushOut(cat, 0.6);
+      // bumped into something: lose interest and wander somewhere else
+      if (Math.hypot(cat.x - wasX, cat.z - wasZ) < 1.3 * dt * 0.3) {
+        this.catTarget.set(-9 + Math.random() * 21, 0, -1 + Math.random() * 7);
+      }
       this.cat.group.rotation.y = damp(this.cat.group.rotation.y, Math.atan2(dx, dz), 3, dt);
     }
     this.catHop = damp(this.catHop, 0, 3, dt);

@@ -5,7 +5,9 @@ import {
   BELTS,
   CHEATS,
   JUDGE_CARDS,
+  JUDGE_SETS,
   JudgeCard,
+  TUNE_STEP,
   BULB_BONUS,
   BULB_FIX_SECONDS,
   BULB_LIFE,
@@ -127,6 +129,8 @@ export class Game {
   /** the answer currently up for judgement at TRAIN */
   card: { prompt: string; answer: string; truth: boolean } | null = null;
   streak = 0;
+  /** bonus from judging this model's answers well: +TUNE_STEP per correct call, reset on a new model */
+  tuning = 0;
   owned = new Set<string>();
   implants: Record<Track, number> = { fingers: 0, legs: 0, brain: 0, eyes: 0 };
   milestones = 0;
@@ -263,8 +267,18 @@ export class Game {
     return id === 'rack' ? VENUES[this.venue].rackCap : VENUES[this.venue].botCap;
   }
 
+  /** fine-tuning from the TRAIN mini-game, as a multiplier on bots and app value */
+  get tuningMult() {
+    return 1 + this.tuning;
+  }
+
   get appValue() {
-    return this.mult.value * this.modelValue * (1 + TROPHY_VALUE_BONUS * this.achieved.size);
+    return (
+      this.mult.value *
+      this.modelValue *
+      (1 + TROPHY_VALUE_BONUS * this.achieved.size) *
+      this.tuningMult
+    );
   }
   get walkMult() {
     return Math.pow(LEG_MULT, this.implants.legs) * (this.caffeine > 0 ? COFFEE_WALK : 1);
@@ -312,6 +326,7 @@ export class Game {
       this.modelSpeed *
       this.rackMult *
       VENUES[this.venue].botSpeed *
+      this.tuningMult *
       (this.venue === 1 && !this.bulbFlickering ? BULB_BONUS : 1)
     );
   }
@@ -533,23 +548,23 @@ export class Game {
   }
 
   private tickTraining(dt: number, _work: number) {
-    const next = this.nextModel;
-    if (this.training === null || !next) {
-      this.card = null;
-      return;
-    }
-    // the run trickles along on its own; judging answers at TRAIN is what really moves it
-    this.training += dt;
+    // you can judge the model whenever you are at TRAIN: it fine-tunes it even between runs
     if (this.station === 'lab') {
       if (!this.card) this.dealCard();
     } else {
       this.card = null;
     }
+    if (this.training === null || !this.nextModel) return;
+    // a paid run trickles along on its own; judging answers is what really moves it
+    this.training += dt;
     this.finishTrainingIfDone();
   }
 
+  /** Mostly from the current model's deck, with the odd general question mixed in. */
   private dealCard() {
-    const c: JudgeCard = JUDGE_CARDS[Math.floor(this.rng() * JUDGE_CARDS.length)];
+    const deck = JUDGE_SETS[Math.min(this.tier, JUDGE_SETS.length - 1)];
+    const pool = this.rng() < 0.3 ? JUDGE_CARDS : deck;
+    const c: JudgeCard = pool[Math.floor(this.rng() * pool.length)];
     const truth = this.rng() < 0.5;
     this.card = { prompt: c.prompt, answer: truth ? c.good : c.bad, truth };
   }
@@ -560,6 +575,8 @@ export class Game {
     this.training = null;
     this.card = null;
     this.tier++;
+    // a new model starts untuned: everything you taught the old one stays with the old one
+    this.tuning = 0;
     if (this.station === 'lab') this.stats.babysat++;
     this.recalc();
     this.events.push({ kind: 'tier', tier: this.tier });
@@ -570,19 +587,23 @@ export class Game {
    * brain implant, and a streak bonus); wrong calls set it back a little.
    */
   judge(good: boolean): boolean | null {
+    if (!this.card) return null;
     const next = this.nextModel;
-    if (!this.card || this.training === null || !next) return null;
+    const running = this.training !== null && !!next;
     const correct = good === this.card.truth;
     if (correct) {
       this.streak++;
       this.stats.judged++;
       this.stats.bestStreak = Math.max(this.stats.bestStreak, this.streak);
       const bonus = this.streak >= 5 ? 1.5 : 1;
-      this.training += next.train * JUDGE_SHARE * this.aura * bonus;
+      // every right call makes the current model a little better, for good
+      this.tuning += TUNE_STEP * bonus;
+      if (running) this.training! += next!.train * JUDGE_SHARE * this.aura * bonus;
     } else {
       this.streak = 0;
       this.stats.misjudged++;
-      this.training = Math.max(0, this.training - next.train * JUDGE_SHARE * 0.5);
+      this.tuning = Math.max(0, this.tuning - TUNE_STEP);
+      if (running) this.training = Math.max(0, this.training! - next!.train * JUDGE_SHARE * 0.5);
     }
     this.events.push({ kind: 'judge', correct, streak: this.streak });
     this.dealCard();
@@ -649,6 +670,7 @@ export class Game {
         if (!this.nextModel) return 'it is already as smart as it gets.';
         this.training = null;
         this.tier++;
+        this.tuning = 0;
         this.recalc();
         this.events.push({ kind: 'tier', tier: this.tier });
         return `${MODELS[this.tier].name} is online. It skipped the training.`;
@@ -845,6 +867,7 @@ export class Game {
       cheated: this.cheated,
       wonAt: this.wonAt,
       allTrophiesAt: this.allTrophiesAt,
+      tuning: this.tuning,
       savedAt: Date.now(),
     });
   }
@@ -882,6 +905,7 @@ export class Game {
       this.cheated = !!d.cheated;
       this.wonAt = d.wonAt ?? 0;
       this.allTrophiesAt = d.allTrophiesAt ?? 0;
+      this.tuning = Math.max(0, Number(d.tuning) || 0);
       this.nextIncident = this.time + 60;
       this.nextVc = this.time + 30;
       this.recalc();

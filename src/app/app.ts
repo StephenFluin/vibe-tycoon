@@ -25,6 +25,7 @@ import {
   VENUES,
   WIFI,
 } from './game/content';
+import { TUNE_STEP } from './game/content';
 import { fmt, fmtTime, money, setCurrency } from './game/format';
 import { Music, MusicMode } from './game/music';
 import { Game, GameEvent, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
@@ -106,7 +107,9 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             >
               🖱️ <kbd>M</kbd>
             </button>
-            <button class="tool" (click)="openSettings()" title="Settings">⚙️</button>
+            <button class="tool" (click)="openSettings()" title="Settings (O or Esc)">
+              ⚙️ <kbd>O</kbd>
+            </button>
             <button class="tool" (click)="reset()" title="Start over">
               {{ confirmReset() ? 'Really? ↺' : '↺' }}
             </button>
@@ -224,6 +227,12 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             </div>
             <div class="verdict">
               <button class="thumb bad" (click)="judge(false)">👎 <kbd>←</kbd></button>
+              <span
+                class="tune"
+                title="Fine-tuning from judging: bots and app value, until the next model"
+              >
+                {{ game.model.name }} fine-tuned +{{ (game.tuning * 100).toFixed(1) }}%
+              </span>
               <span class="streak" [class.hot]="game.streak >= 5">
                 @if (game.streak >= 5) {
                   🔥 {{ game.streak }} streak
@@ -390,6 +399,10 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
           <div class="card current">
             <b>{{ game.model.name }}</b>
             <small>{{ game.model.tagline }}</small>
+            <small class="fx">
+              Fine-tuned +{{ (game.tuning * 100).toFixed(1) }}% from judging at TRAIN (resets with a
+              new model)
+            </small>
           </div>
           @if (game.nextModel; as next) {
             <button
@@ -883,6 +896,9 @@ export class App implements OnDestroy {
     if (e.code === b.shop) {
       e.preventDefault();
       if (!e.repeat) this.toggleShop();
+    } else if (e.code === b.settings && !e.repeat) {
+      if (this.showSettings()) this.showSettings.set(false);
+      else this.openSettings();
     } else if (e.code === b.trophies && !e.repeat) {
       this.showTrophies.update((v) => !v);
       if (this.showTrophies()) this.world?.releaseMouse();
@@ -891,6 +907,8 @@ export class App implements OnDestroy {
       else if (this.showTrophies()) this.showTrophies.set(false);
       else if (this.showWin()) this.showWin.set(false);
       else if (this.shopOpen() && !this.mouseLook()) this.toggleShop();
+      else if (!this.mouseLook() && !this.consoleOpen() && !this.showIntro() && !this.showWin())
+        this.openSettings();
     }
   };
 
@@ -1050,17 +1068,17 @@ export class App implements OnDestroy {
   protected hint(): string {
     const g = this.game;
     if (g.incident && g.station === g.incident.stage) return '🧯 Fixing it… MASH!';
-    if (g.card)
-      return '🧠 Good answer or bad answer? ← thumbs down, → thumbs up. Right calls train it; wrong ones set it back.';
+    if (g.card) {
+      return g.training !== null
+        ? '🧠 Good answer or bad answer? ← down, → up. Right calls push the training run and fine-tune the model.'
+        : `🧠 Good answer or bad answer? ← down, → up. Each right call fine-tunes ${g.model.name} by ${(TUNE_STEP * 100).toFixed(2)}%, until you replace it.`;
+    }
     if (g.station === 'bulb')
       return g.bulbFlickering
         ? '💡 Changing the bulb… mash SPACE!'
         : '💡 The light is fine now. Honestly, well done.';
-    if (g.station === 'lab' && g.training === null) {
-      if (!g.nextModel) return '🧠 It knows you are standing here.';
-      return g.cash >= g.nextModel.cost
-        ? `🧠 Press SPACE to start training ${g.nextModel.name} (${money(g.nextModel.cost)}). Then judge its answers here to train it fast.`
-        : `🧠 This is where models level up. ${g.nextModel.name} costs ${money(g.nextModel.cost)}; once it is training, judge its answers here to speed it up.`;
+    if (g.station === 'lab' && g.training === null && g.nextModel && g.cash >= g.nextModel.cost) {
+      return `🧠 Press SPACE to start training ${g.nextModel.name} (${money(g.nextModel.cost)}). Judging answers meanwhile fine-tunes ${g.model.name}.`;
     }
     // while the network cannot move everything, tell the player what their laptop is for
     if (g.hauling) {
