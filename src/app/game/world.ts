@@ -228,7 +228,8 @@ export class World {
     );
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // variance shadow maps give soft-edged shadows instead of hard stencils
+    this.renderer.shadowMap.type = THREE.VSMShadowMap;
     // three passes per frame (world, hands, body-cam), so clearing is done by hand
     this.renderer.autoClear = false;
     this.camera.rotation.order = 'YXZ';
@@ -245,8 +246,11 @@ export class World {
       near: 1,
       far: 60,
     });
-    sun.shadow.bias = -0.0005;
-    this.scene.add(this.hemi, sun, clutter());
+    sun.shadow.bias = -0.0002;
+    sun.shadow.normalBias = 0.02;
+    sun.shadow.radius = 5;
+    sun.shadow.blurSamples = 12;
+    this.scene.add(this.hemi, sun, sun.target, clutter());
 
     // the world outside the office: ground, a city, and somewhere for shipped apps to pile up
     this.ground = new THREE.Mesh(
@@ -518,6 +522,9 @@ export class World {
     this.hemi.groundColor.setHex(v.light.ground);
     this.sun.intensity = v.light.sun;
     this.sun.color.setHex(v.light.sunColor);
+    this.sun.position.set(...v.light.from);
+    this.sun.target.position.set(0, 0, -2);
+    this.sun.target.updateMatrixWorld();
     this.ground.position.y = -v.elevation - 0.3;
     (this.ground.material as THREE.MeshStandardMaterial).color.setHex(v.outside);
     this.city.position.y = -v.elevation - 0.3;

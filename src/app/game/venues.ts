@@ -18,7 +18,15 @@ export interface VenueScene {
   elevation: number;
   /** height band the clouds drift in, relative to the office floor */
   clouds: [number, number];
-  light: { hemi: number; sky: number; ground: number; sun: number; sunColor: number };
+  /** `from` is where the key light shines from, relative to the office floor's centre */
+  light: {
+    hemi: number;
+    sky: number;
+    ground: number;
+    sun: number;
+    sunColor: number;
+    from: [number, number, number];
+  };
   /** colour of the ground outside */
   outside: number;
   /** elevated venues ship onto a giant deck instead of the driveway: a freight yard, or a sky-deck */
@@ -518,7 +526,15 @@ function garage(): VenueScene {
     group: g,
     elevation: 0,
     clouds: [34, 70],
-    light: { hemi: 0.6, sky: 0xffe8c8, ground: 0x6b5a4a, sun: 0.9, sunColor: 0xffc98a },
+    // afternoon sun slanting in through the garage door
+    light: {
+      hemi: 0.6,
+      sky: 0xffe8c8,
+      ground: 0x6b5a4a,
+      sun: 0.9,
+      sunColor: 0xffc98a,
+      from: [16, 18, 4],
+    },
     outside: 0x7bc96f,
     dock: false,
     update(dt, t) {
@@ -746,7 +762,15 @@ function officeC(): VenueScene {
     group: g,
     elevation: 0,
     clouds: [34, 70],
-    light: { hemi: 0.85, sky: 0xeef7ea, ground: 0x7b8076, sun: 0.75, sunColor: 0xe8f0ff },
+    // fluorescent panels: straight down, soft, slightly green
+    light: {
+      hemi: 0.85,
+      sky: 0xeef7ea,
+      ground: 0x7b8076,
+      sun: 0.75,
+      sunColor: 0xe8f0ff,
+      from: [2, 26, 3],
+    },
     outside: 0x6f7b62,
     dock: false,
     setFlicker(on) {
@@ -937,7 +961,15 @@ function loftB(): VenueScene {
     group: g,
     elevation: 10,
     clouds: [40, 80],
-    light: { hemi: 0.95, sky: 0xfff0dd, ground: 0x8a6a55, sun: 1.35, sunColor: 0xffe2b8 },
+    // warm light through the tall back windows
+    light: {
+      hemi: 0.95,
+      sky: 0xfff0dd,
+      ground: 0x8a6a55,
+      sun: 1.35,
+      sunColor: 0xffe2b8,
+      from: [5, 16, -16],
+    },
     outside: 0x4a4f5c,
     dock: 'yard',
     update(_dt, t) {
@@ -1086,7 +1118,15 @@ function campusA(): VenueScene {
     group: g,
     elevation: 62,
     clouds: [30, 70],
-    light: { hemi: 1.4, sky: 0xffffff, ground: 0xcfd8ff, sun: 1.9, sunColor: 0xffffff },
+    // daylight from the glass on the right, high up
+    light: {
+      hemi: 1.4,
+      sky: 0xffffff,
+      ground: 0xcfd8ff,
+      sun: 1.9,
+      sunColor: 0xffffff,
+      from: [16, 22, -6],
+    },
     outside: 0x3a3f4f,
     dock: 'sky',
     update(dt, t) {
@@ -1285,7 +1325,15 @@ function tower(): VenueScene {
     group: g,
     elevation: 190,
     clouds: [-34, -8],
-    light: { hemi: 1.0, sky: 0xcbd0ff, ground: 0x6a4bd8, sun: 1.2, sunColor: 0xd8d0ff },
+    // a low, purple sun: long shadows across the deck
+    light: {
+      hemi: 1.0,
+      sky: 0xcbd0ff,
+      ground: 0x6a4bd8,
+      sun: 1.2,
+      sunColor: 0xd8d0ff,
+      from: [-18, 9, -14],
+    },
     outside: 0x12101f,
     dock: 'tron',
     update(dt, t) {
