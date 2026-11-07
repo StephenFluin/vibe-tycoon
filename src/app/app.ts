@@ -765,7 +765,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
           @for (c of [credit()!]; track c) {
             <div class="credit">
               @if (c < 0) {
-                <small>you shipped</small>
+                <small>the next morning, somewhere far away</small>
                 <h2>The Last App</h2>
                 <b>roll credits</b>
               } @else if (c < creditRoles.length) {

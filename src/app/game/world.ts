@@ -832,11 +832,12 @@ export class World {
     this.game.station = null;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x9fd8ff);
-    scene.fog = new THREE.Fog(0xcfe9f5, 60, 220);
-    scene.add(new THREE.HemisphereLight(0xdff5ff, 0x4f8a3a, 1.4));
-    const sun = new THREE.DirectionalLight(0xfff2d0, 2.2);
-    sun.position.set(-20, 30, 15);
+    // the morning after the last ship: a low sun, a peach haze, long shadows
+    scene.background = new THREE.Color(0xa9d6f5);
+    scene.fog = new THREE.Fog(0xf6ddc9, 60, 220);
+    scene.add(new THREE.HemisphereLight(0xffe4cc, 0x4f8a3a, 1.3));
+    const sun = new THREE.DirectionalLight(0xffc98a, 2.4);
+    sun.position.set(-40, 14, 18);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, {
@@ -967,6 +968,7 @@ export class World {
       const x = -120 + Math.random() * 240;
       const z = Math.random() < 0.55 ? 5 + Math.random() * 16 : -8 - Math.random() * 12;
       if (Math.abs(x - 4) < 9 && z < -10) continue; // leave the falls visible
+      if (Math.abs(x) < 10 && z > 3) continue; // and nothing between the camera and the path
       const h = 3 + Math.random() * 4;
       const t = new THREE.Group();
       t.add(cyl(0.25, 0.35, h * 0.4, trunk, 0, h * 0.2, 0, 6));
@@ -1204,7 +1206,7 @@ export class World {
       // the credits happen somewhere else entirely
       this.parade.camera.aspect = this.camera.aspect;
       this.parade.camera.updateProjectionMatrix();
-      r.setClearColor(0x9fd8ff);
+      r.setClearColor(0xa9d6f5);
       r.clear();
       r.render(this.parade.scene, this.parade.camera);
       return;
