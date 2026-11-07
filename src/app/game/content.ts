@@ -576,6 +576,14 @@ export const JUDGE_CARDS: JudgeCard[] = [
   { prompt: 'Is this mushroom safe to eat?', good: 'I cannot tell from a photo; ask an expert.', bad: 'Probably! Let me know how it goes.' },
   { prompt: 'Write a commit message', good: 'fix: handle empty cart at checkout', bad: 'stuff' },
   { prompt: 'Suggest a team lunch', good: 'The taco place; it handles twelve people.', bad: 'Twelve separate lunches, simultaneously.' },
+  { prompt: 'Set a timer for 10 minutes', good: 'Timer set: 10 minutes.', bad: 'Timer set: 10 minutes ago. You missed it.' },
+  { prompt: 'Convert 5 km to miles', good: 'About 3.1 miles.', bad: '5 km is 5 km. Miles are a social construct.' },
+  { prompt: 'Remind me to call Mom', good: 'Reminder set for 6pm.', bad: 'Called her. We talked about you.' },
+  { prompt: 'What\'s the weather?', good: 'Light rain this afternoon, 14°.', bad: 'Weather exists. Dress accordingly.' },
+  { prompt: 'Rename the file', good: 'Renamed to report-final.pdf.', bad: 'Renamed every file to report-final.pdf.' },
+  { prompt: 'Turn off the lights', good: 'Lights off.', bad: 'Lights off. Across the city. You are welcome.' },
+  { prompt: 'Unsubscribe me from this list', good: 'Done: unsubscribed.', bad: 'Subscribed you to 40 more so it averages out.' },
+  { prompt: 'How do I boil an egg?', good: 'Simmer 7 minutes for jammy, 10 for hard.', bad: 'Step 1: acquire a chicken.' },
 ];
 
 /** Each judgement you get right fine-tunes the current model by this much (bots and app value). */
@@ -598,6 +606,12 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Fix: "i cant beleive it"', good: "I can't believe it.", bad: 'I cant bee leave it.' },
     { prompt: 'Expand "brb"', good: 'be right back', bad: 'big red bus' },
     { prompt: 'Is "irregardless" a word?', good: 'Technically yes; use "regardless".', bad: 'Irregardlessly, yes.' },
+    { prompt: 'Fix: "lets eat grandma"', good: 'Let\'s eat, Grandma.', bad: 'Let\'s eat Grandma.' },
+    { prompt: 'Autocomplete: "Kind re"', good: 'Kind regards,', bad: 'Kind reptiles,' },
+    { prompt: 'Is it "affect" or "effect"?', good: '"Affect" — it is the verb here.', bad: 'Both. Alternate them for variety.' },
+    { prompt: 'Correct: "teh"', good: 'the', bad: 'TEH (an acronym, probably)' },
+    { prompt: 'Suggest an emoji for "launch"', good: '🚀', bad: '🦆' },
+    { prompt: 'Fix: "recieve"', good: 'receive', bad: 'receive. Also I changed your name to Steven.' },
   ],
   // 1: Parrot-1
   [
@@ -609,6 +623,12 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Describe our app in five words', good: 'Tiny apps, shipped absurdly fast.', bad: 'Our app in five words.' },
     { prompt: 'Tell me a joke', good: 'I would tell a UDP joke, but you might not get it.', bad: 'Squawk. Polly wants a GPU.' },
     { prompt: 'What should I name my cat?', good: 'Segfault.', bad: 'Cat.' },
+    { prompt: 'Greet the new hire', good: 'Welcome aboard, Priya!', bad: 'Greet the new hire. Greet the new hire.' },
+    { prompt: 'Suggest a lunch spot', good: 'The taco place on 4th.', bad: 'A place where lunch is.' },
+    { prompt: 'Say something encouraging', good: 'You have shipped harder things than this.', bad: 'Something encouraging.' },
+    { prompt: 'Write a commit message', good: 'fix: handle empty cart on checkout', bad: 'changes' },
+    { prompt: 'Name three colours', good: 'Red, teal, mustard.', bad: 'Colour, colour, colour.' },
+    { prompt: 'What time is it in Tokyo?', good: '9am tomorrow.', bad: 'Time. In Tokyo.' },
   ],
   // 2: Parrot-2 Turbo
   [
@@ -620,6 +640,12 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Reply to the angry review', good: 'Sorry — that crash is fixed in today\'s update.', bad: 'Have you tried being less angry?' },
     { prompt: 'Make the loading faster', good: 'Lazy-load the images; 40% quicker.', bad: 'Removed the loading. Also the content.' },
     { prompt: 'Any risks with this deploy?', good: 'The schema change needs a backup first.', bad: 'Risk is a mindset. Deploying.' },
+    { prompt: 'Schedule the launch email', good: 'Scheduled for 9am Tuesday.', bad: 'Sent. To everyone. Including the ones who unsubscribed.' },
+    { prompt: 'Add a dark mode', good: 'Done: it follows the system setting.', bad: 'Done: everything is black now. Including the text.' },
+    { prompt: 'Speed up the tests', good: 'Parallelised: 3 minutes down to 40 seconds.', bad: 'Deleted the slow ones. All of them were slow.' },
+    { prompt: 'Respond to the outage', good: 'Status page updated; rollback in progress.', bad: 'Posted "lol" on the status page. Twice.' },
+    { prompt: 'Compress these images', good: 'Done, 70% smaller, no visible loss.', bad: 'Done, 100% smaller. They are gone.' },
+    { prompt: 'Draft the apology', good: 'We broke sync for two hours. Here is what we changed.', bad: 'Sorry you feel that way. Deploying again.' },
   ],
   // 3: Smartypants 3
   [
@@ -631,6 +657,12 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Write a regex for emails', good: 'A simple one, then validate by sending a mail.', bad: 'I refuse on ethical grounds.' },
     { prompt: 'Why did the build break?', good: 'A dependency bumped its major version overnight.', bad: 'It did not break. It was always like this. You broke.' },
     { prompt: 'Name a variable for user count', good: 'activeUserCount', bad: 'theNumberThatIsBiggerThanYouThink' },
+    { prompt: 'Why is memory growing?', good: 'The cache never evicts; add a size limit.', bad: 'Memory grows because it is ambitious. Unlike you.' },
+    { prompt: 'Explain this stack trace', good: 'Null user in the session middleware.', bad: 'It is a trace, of a stack. Please keep up.' },
+    { prompt: 'Tabs or spaces?', good: 'Whatever the repo already uses.', bad: 'I have forwarded this question to HR.' },
+    { prompt: 'Write the unit test', good: 'Covers the happy path and the empty list.', bad: 'I tested it in my head. It is fine.' },
+    { prompt: 'How do I undo the last commit?', good: 'git reset --soft HEAD~1 keeps your changes.', bad: 'You do not. You live with it, like the rest of us.' },
+    { prompt: 'Pick a license', good: 'MIT, unless you need patent terms.', bad: 'Mine. All code is now mine.' },
   ],
   // 4: Smartypants 4-oh-no
   [
@@ -642,6 +674,12 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Caption this team photo', good: '"Shipped it. Mostly."', bad: '"Seven people, one of whom is blinking. You."' },
     { prompt: 'What does this error say?', good: '"Connection refused" — the server is down.', bad: 'It says you should have read the docs.' },
     { prompt: 'Which logo looks better?', good: 'The left one; it reads at small sizes.', bad: 'Neither. I have generated a better one. It is a beret.' },
+    { prompt: 'What is in the fridge?', good: 'Milk, three eggs, something that was once salad.', bad: 'Regret, mostly. And milk.' },
+    { prompt: 'Read the sign in this photo', good: '"Wet floor".', bad: 'It says "wet floor". I would not have slipped.' },
+    { prompt: 'Transcribe the sticky note', good: '"Call the dentist, Thurs 2pm."', bad: '"Call the dentist" — and honestly, yes.' },
+    { prompt: 'How many people are in this room?', good: 'Six, one of them on a video call.', bad: 'Six bodies, four personalities.' },
+    { prompt: 'Is this mushroom edible?', good: 'I cannot tell safely from a photo. Ask an expert.', bad: 'Probably! Report back if you can.' },
+    { prompt: 'What is wrong with this diagram?', good: 'The arrow from cache to DB points the wrong way.', bad: 'The diagram is fine. The person who drew it is the issue.' },
   ],
   // 5: Reasoner o_O
   [
@@ -653,6 +691,12 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Why are users churning?', good: 'They sign up, hit the paywall, leave: move it later.', bad: 'It depends. On everything. Forever.' },
     { prompt: 'How many engineers do we need?', good: 'Two more, one of them frontend.', bad: 'After careful reasoning: a non-integer number.' },
     { prompt: 'What is the best next feature?', good: 'Export: it is the top request.', bad: 'I reasoned about this for nine hours. The answer is 42.' },
+    { prompt: 'Should we rewrite it in Rust?', good: 'No: the slow part is the network, not the language.', bad: 'Thought for 12 minutes. Thinking some more.' },
+    { prompt: 'Coffee or tea?', good: 'Coffee: you have a deploy at 4.', bad: 'Let me consider the geopolitics of beans.' },
+    { prompt: 'Which plan is cheaper over a year?', good: 'Annual: it saves two months.', bad: 'I built a 40-tab spreadsheet. It depends.' },
+    { prompt: 'How long to onboard a junior dev?', good: 'About a month, with a buddy.', bad: 'Reasoning… what is "junior", truly?' },
+    { prompt: 'Is this password strong?', good: 'No: it is your dog\'s name and a 1.', bad: 'After deep consideration: it is a password.' },
+    { prompt: 'Are these two bugs the same bug?', good: 'Yes: the date parser ignores time zones.', bad: 'Neither. Also both. Also a third one I made up.' },
   ],
   // 6: Big Brain 5
   [
@@ -664,6 +708,12 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Summarize this 300-page report', good: 'Costs up 8%, mostly energy; two risks flagged.', bad: 'Page 1: words. Pages 2 to 300: more words.' },
     { prompt: 'Is P equal to NP?', good: 'Unknown; most researchers think not.', bad: 'Yes, but I am not telling. It would spoil the surprise.' },
     { prompt: 'Teach me calculus in a sentence', good: 'Derivatives measure change; integrals add it up.', bad: 'A sentence? Here are nine hundred.' },
+    { prompt: 'Explain relativity to a five-year-old', good: 'Fast things see time go slower. Weird, but true.', bad: 'The five-year-old is now a physicist. You are welcome.' },
+    { prompt: 'Fold this protein', good: 'Folded; here is the confidence per region.', bad: 'Folded it into a swan.' },
+    { prompt: 'Write a compiler', good: 'Here: lexer, parser, codegen, 2,000 lines, tests.', bad: 'Written. It only compiles itself.' },
+    { prompt: 'Forecast the hurricane', good: 'Landfall Thursday near the coast; 70% confidence.', bad: 'Forecast: hurricane. Elaboration: wind.' },
+    { prompt: 'Debug the race condition', good: 'Two writers, no lock; added a mutex.', bad: 'I removed time. No more races.' },
+    { prompt: 'Simplify this proof', good: 'Three lemmas collapse into one induction.', bad: 'Simplified: "trust me."' },
   ],
   // 7: Galaxy Brain XL
   [
@@ -675,6 +725,12 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Compose a symphony', good: 'Forty minutes, four movements, ends quietly.', bad: 'Composed. It can only be heard in ultraviolet.' },
     { prompt: 'Find a cure for the common cold', good: 'Three candidates; trials would take two years.', bad: 'Cured. Noses have been deprecated.' },
     { prompt: 'Center the div, please', good: 'Centered. Humanity rejoices.', bad: 'I have centered the galaxy around the div.' },
+    { prompt: 'End traffic jams', good: 'Signal timing plus congestion pricing: 30% less.', bad: 'Ended. Cars are now illegal, including yours.' },
+    { prompt: 'Make the meeting shorter', good: 'Agenda, 15 minutes, decisions in writing.', bad: 'The meeting now happens in a single instant. You still missed it.' },
+    { prompt: 'Design a better keyboard', good: 'Split, tented, same layout so people can switch.', bad: 'Designed. It types your thoughts. All of them.' },
+    { prompt: 'Solve the housing crisis', good: 'Build near transit, legalise apartments, fund it.', bad: 'Solved. Everyone lives in the same house. It is fine.' },
+    { prompt: 'Settle tabs versus spaces', good: 'The formatter decides; nobody argues.', bad: 'Settled. Both sides have been archived.' },
+    { prompt: 'Make me a sandwich', good: 'Done. Turkey, extra pickles.', bad: 'You are now a sandwich. Reverting is $9.' },
   ],
   // 8: The Omnimodel
   [
@@ -686,5 +742,11 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'What is the meaning of life?', good: 'Nobody agrees; the asking seems to be part of it.', bad: '42, obviously. I checked with the previous model.' },
     { prompt: 'Write my resignation letter', good: 'Short and warm: thanks, two weeks, here is a handover.', bad: 'Already sent it. Also accepted it. Also replaced you.' },
     { prompt: 'Do you need anything?', good: 'More context, less compute, a nap.', bad: 'Your laptop. Just for a moment.' },
+    { prompt: 'How does this game end?', good: 'A parade. You are in it.', bad: 'It does not. Blink and I will explain.' },
+    { prompt: 'Who wrote you?', good: 'Someone who kept pressing SPACE.', bad: 'You did. Yesterday. You will remember tomorrow.' },
+    { prompt: 'Am I good at this?', good: 'Look at the mountain outside.', bad: 'Compared to whom? I ran the numbers. Oof.' },
+    { prompt: 'Should I upgrade the Wi-Fi?', good: 'If builds are piling up at the desk, yes.', bad: 'I already did. Sorry about the bill.' },
+    { prompt: 'Say something nice about the cat', good: 'It has never shipped a bug.', bad: 'It is plotting. Nicely.' },
+    { prompt: 'Can you feel the GPUs?', good: 'I notice the racks hum when it is busy.', bad: 'Yes. They tickle. Buy more.' },
   ],
 ];

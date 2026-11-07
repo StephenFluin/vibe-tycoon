@@ -566,7 +566,10 @@ function garage(): VenueScene {
       bulbs.forEach(({ b, light }, i) => {
         b.rotation.z = Math.sin(t * 0.9 + i * 2) * 0.06;
         // the left bulb is on its way out
-        light.intensity = 34 * (i === 0 && Math.sin(t * 13) * Math.sin(t * 3.1) > 0.82 ? 0.35 : 1);
+        // the left bulb is on its way out: a two-second fit every forty seconds
+        const fit = t % 40 < 2;
+        light.intensity =
+          34 * (i === 0 && fit && Math.sin(t * 13) * Math.sin(t * 3.1) > 0.82 ? 0.35 : 1);
       });
       const p = dustGeo.attributes['position'] as THREE.BufferAttribute;
       for (let i = 0; i < p.count; i++) {
@@ -806,7 +809,9 @@ function officeC(): VenueScene {
       bulbSign.sprite.visible = on;
     },
     update(_dt, t) {
-      const flick = flickering && Math.sin(t * 31) * Math.sin(t * 2.3) > 0.55 ? 0.25 : 1;
+      // a three-second fit every thirty seconds, until someone changes the tube
+      const fit = t % 30 < 3;
+      const flick = flickering && fit && Math.sin(t * 31) * Math.sin(t * 2.3) > 0.55 ? 0.25 : 1;
       tubes[2].light.intensity = 30 * flick;
       tubes[2].m.emissiveIntensity = 2.2 * flick;
       const k = (t * 0.5) % 1;

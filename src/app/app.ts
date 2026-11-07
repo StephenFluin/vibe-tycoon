@@ -140,9 +140,6 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             <button class="tool" (click)="openSettings()" title="Settings (O or Esc)">
               ⚙️ <kbd>O</kbd>
             </button>
-            <button class="tool" (click)="reset()" title="Start over">
-              {{ confirmReset() ? 'Really? ↺' : '↺' }}
-            </button>
           </div>
         </header>
 
@@ -160,9 +157,11 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 <b
                   >{{ s.name }} <kbd>{{ s.key }}</kbd></b
                 >
-                <span>{{ fmt(game.rates[s.id]) }}/s</span>
+                <span class="speed">⚡ {{ fmt(game.rates[s.id]) }} {{ unitOf[s.id] }}/s</span>
                 @if (s.id !== 'code') {
-                  <span class="wait">📥 {{ fmt(s.id === 'test' ? game.inbox : game.dock) }}</span>
+                  <span class="wait"
+                    >📥 {{ fmt(s.id === 'test' ? game.inbox : game.dock) }} queued</span
+                  >
                 }
               </span>
               @if (game.bottleneck === s.id) {
@@ -175,11 +174,14 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 [class.jam]="s.id === 'code' ? game.wifiJam : game.beltJam"
                 [title]="linkTitle(s.id)"
               >
-                <span class="arrow">{{ carrier(s.id) }}</span>
-                <span class="buf">{{ fmt(s.id === 'code' ? game.desk : game.outbox) }}</span>
-                @if ((s.id === 'code' ? game.wifiTier : game.beltTier) > 0) {
-                  <span class="link">{{ linkRate(s.id) }}</span>
-                }
+                <span class="row">
+                  <span class="arrow">{{ carrier(s.id) }}</span
+                  ><b>{{ linkRate(s.id) }}</b>
+                </span>
+                <span class="row stock"
+                  >📦 {{ fmt(s.id === 'code' ? game.desk : game.outbox) }}
+                  <small>waiting</small></span
+                >
               </span>
             }
           }
@@ -718,6 +720,10 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             <small
               >Esc, the arrow keys and 1-4 always work. Clicking the world grabs the mouse.</small
             >
+            <h3>Start over <small>wipes the save, trophies and all</small></h3>
+            <button class="go ghost" (click)="reset()">
+              {{ confirmReset() ? 'Really? Wipe it ↺' : 'New game ↺' }}
+            </button>
             <br />
             <button class="go" (click)="showSettings.set(false)">Done</button>
           </div>
@@ -855,6 +861,12 @@ export class App implements OnDestroy {
   protected readonly qty = signal<Qty>(1);
 
   protected readonly stages = STAGE_UI;
+  /** what each station's speed counts */
+  protected readonly unitOf: Record<Stage, string> = {
+    code: 'built',
+    test: 'tested',
+    ship: 'shipped',
+  };
   protected readonly producers = PRODUCERS;
   protected readonly implants = IMPLANTS;
   protected readonly laptops = LAPTOPS;
@@ -1074,8 +1086,13 @@ export class App implements OnDestroy {
         : '🚶';
   }
 
+  /** the little number under the carrier icon: how fast builds move on from this station */
   protected linkRate(stage: Stage): string {
-    return this.linkText(stage === 'code' ? this.game.wifiRate : this.game.beltRate);
+    const g = this.game;
+    const tier = stage === 'code' ? g.wifiTier : g.beltTier;
+    if (tier === 0) return 'you carry';
+    const rate = stage === 'code' ? g.wifiRate : g.beltRate;
+    return isFinite(rate) ? `${fmt(rate)}/s` : '∞/s';
   }
 
   protected linkText(rate: number): string {

@@ -484,32 +484,46 @@ kbd {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 44px;
-  color: #fff;
-  font-weight: 900;
-  line-height: 1;
-  -webkit-text-stroke: 4px var(--ink);
-  paint-order: stroke fill;
-}
-.pipe .arrow {
-  font-size: 20px;
-}
-.pipe {
+  gap: 1px;
+  min-width: 68px;
+  padding: 3px 7px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
   cursor: help;
 }
-.pipe .link {
-  font-size: 10px;
-  color: var(--teal);
-  font-variant-numeric: tabular-nums;
+.pipe .row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
-.pipe.jam .arrow,
-.pipe.jam .buf {
+.pipe .arrow {
+  font-size: 15px;
+}
+.pipe b {
+  font-weight: 900;
+  color: #0b7285;
+}
+.pipe .stock {
+  opacity: 0.7;
+}
+.pipe .stock small {
+  font-size: 10px;
+  font-weight: 700;
+}
+.pipe.jam {
+  background: #ffc9c9;
+}
+.pipe.jam .stock {
+  opacity: 1;
   color: var(--red);
   animation: throb 0.6s infinite;
-}
-.pipe .buf {
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
 
 .banners {
@@ -665,6 +679,9 @@ kbd {
 }
 .laptop .bar .built {
   background: var(--yellow);
+}
+.chip .speed {
+  color: #0b7285;
 }
 .chip .wait {
   font-size: 11px;
