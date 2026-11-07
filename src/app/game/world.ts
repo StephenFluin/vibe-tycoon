@@ -56,7 +56,16 @@ import {
   testerBot,
 } from './props';
 import { Sfx } from './sfx';
-import { Box, buildVenue, city, CLUTTER_COLLIDERS, loadingDock, ROOM, VenueScene } from './venues';
+import {
+  around,
+  Box,
+  buildVenue,
+  city,
+  CLUTTER_COLLIDERS,
+  loadingDock,
+  ROOM,
+  VenueScene,
+} from './venues';
 import { Viewmodel } from './viewmodel';
 
 /** Every rebindable key, as a KeyboardEvent.code. */
@@ -135,7 +144,8 @@ const APP_COLORS = [0xff6b6b, 0xffd43b, 0x69db7c, 0x4dd8ff, 0xb197fc, 0xff8fab, 
 const MAX_BOTS_SHOWN = 12;
 const MAX_RACKS_SHOWN = 14;
 const PARTICLES = 240;
-const BOUNDS = { x: 17.25, zMin: -9.4, zMax: 8.0 };
+// the room's walls, less a shoulder: the same gap on every side, windows included
+const BOUNDS = { x: ROOM.x - 0.25, zMin: ROOM.zBack + 0.3, zMax: ROOM.zFront - 0.3 };
 const YOGA_R = 0.75;
 const WALL_LINES = [
   'Your fear of falling behind drives you back to work.',
@@ -241,6 +251,8 @@ export class World {
   /** solid things: the stations and coffee machine always, plus whatever the venue adds */
   private colliders: Box[] = [];
   private baseColliders: Box[] = [];
+  /** the GPU racks along the back wall: solid, and they outlive a move */
+  private rackColliders: Box[] = [];
 
   private stations: StationRig[] = [];
   private lab!: LabProp;
@@ -643,7 +655,7 @@ export class World {
     }
     const v = (this.venue = buildVenue(level));
     this.scene.add(v.group);
-    this.colliders = [...this.baseColliders, ...v.colliders];
+    this.colliders = [...this.baseColliders, ...v.colliders, ...this.rackColliders];
     this.hemi.intensity = v.light.hemi;
     this.hemi.color.setHex(v.light.sky);
     this.hemi.groundColor.setHex(v.light.ground);
@@ -1824,6 +1836,8 @@ export class World {
       prop.group.scale.setScalar(0.01);
       this.scene.add(prop.group);
       this.racks.push({ prop, grow: 0 });
+      this.rackColliders.push(around(-10.5 + i * 1.75, -10.2, 0.75, 0.55));
+      this.colliders.push(this.rackColliders[this.rackColliders.length - 1]);
     }
     for (const r of this.racks) {
       r.grow = damp(r.grow, 1, 6, dt);

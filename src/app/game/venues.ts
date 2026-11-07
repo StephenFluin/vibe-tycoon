@@ -44,7 +44,7 @@ export interface Box {
   maxZ: number;
 }
 /** An axis-aligned box around something, from its centre and half-sizes. */
-const around = (x: number, z: number, hx: number, hz = hx): Box => ({
+export const around = (x: number, z: number, hx: number, hz = hx): Box => ({
   minX: x - hx,
   maxX: x + hx,
   minZ: z - hz,
