@@ -1,3 +1,12 @@
+/** The symbol shown next to money. Purely cosmetic: the numbers never change. */
+export let currency = '$';
+export function setCurrency(c: string) {
+  currency = c;
+}
+export function money(n: number): string {
+  return currency + fmt(n);
+}
+
 const SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
 
 /** 1234567 → "1.23M". Small numbers keep a decimal so early progress is visible. */

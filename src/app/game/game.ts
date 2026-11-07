@@ -1,4 +1,4 @@
-import { fmt } from './format';
+import { fmt, money } from './format';
 import {
   ACHIEVEMENTS,
   AURA_PER_BRAIN,
@@ -571,7 +571,7 @@ export class Game {
     switch (c) {
       case 'vibecheck':
         this.cash = Math.max(this.cash, 1) * 1000;
-        return `cash is now $${fmt(this.cash)}. Nobody saw anything.`;
+        return `cash is now ${money(this.cash)}. Nobody saw anything.`;
       case 'rentcontrol':
       case 'garageband': {
         const to = c === 'garageband' ? 0 : Math.max(0, this.venue - 1);

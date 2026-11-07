@@ -1342,3 +1342,111 @@ small {
     font-size: 11px;
   }
 }
+
+/* ------------------------------------------------------------ settings */
+
+.sheet.settings h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 16px 0 6px;
+  font-size: 15px;
+  font-weight: 900;
+}
+.sheet.settings h3 small {
+  font-weight: 700;
+  opacity: 0.6;
+}
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.seg button {
+  min-width: 44px;
+  padding: 6px 10px;
+  font-size: 17px;
+  font-weight: 900;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.seg button.on {
+  background: var(--yellow);
+}
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.slider .mute {
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.slider input {
+  flex: 1;
+  accent-color: var(--purple);
+}
+.slider b {
+  min-width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the little outdoor reminders hang around long enough to be read */
+.floater.note {
+  font-size: 18px;
+  color: #fff3bf;
+  animation-duration: 4.5s;
+}
+.binds {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.binds .key {
+  min-width: 110px;
+  padding: 4px 10px;
+  font-weight: 900;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.binds .key.listening {
+  background: var(--yellow);
+  animation: throb 0.8s infinite;
+}
+.sheet.settings .link {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--purple);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+}
+.seg.small {
+  margin-top: 8px;
+}
+.seg.small button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: 14px;
+}
+.seg.small small {
+  font-size: 11px;
+  font-weight: 700;
+}

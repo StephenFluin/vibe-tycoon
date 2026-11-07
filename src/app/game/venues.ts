@@ -704,7 +704,7 @@ function officeC(): VenueScene {
         quiet(box(0.4, 0.06, 0.05, mat(0x495057), 5 + i * 1.1, 0.5 + d * 0.75, ROOM.zFront - 1.07)),
       );
   }
-  g.add(plant(-16, -8, 1, true));
+  g.add(plant(16.2, -10.6, 1, true));
   const cat = sign(
     ['HANG IN', 'THERE', '(it gets worse)'],
     2.4,
@@ -1107,7 +1107,7 @@ function campusA(): VenueScene {
   knot.position.set(15, 2.2, -9.5);
   knot.castShadow = true;
   g.add(box(1.2, 1.2, 1.2, mat(0xffffff), 15, 0.6, -9.5), knot);
-  g.add(plant(-16, -10.6, 1.4), plant(-16.2, 1, 1.2));
+  g.add(plant(-16, -10.6, 1.4), plant(16.2, -10.4, 1.2));
 
   return {
     group: g,

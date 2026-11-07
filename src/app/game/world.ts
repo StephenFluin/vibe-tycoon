@@ -13,7 +13,7 @@ import {
   StationId,
   VENUES,
 } from './content';
-import { fmt } from './format';
+import { fmt, money } from './format';
 import { Game, GameEvent } from './game';
 import { ball, box, clamp, damp, glow, label, Label, mat, torus } from './helpers';
 import { LaptopModel } from './laptop';
@@ -42,6 +42,41 @@ import {
 import { Sfx } from './sfx';
 import { buildVenue, city, loadingDock, ROOM, VenueScene } from './venues';
 import { Viewmodel } from './viewmodel';
+
+/** Every rebindable key, as a KeyboardEvent.code. */
+export interface Binds {
+  forward: string;
+  back: string;
+  left: string;
+  right: string;
+  mash: string;
+  shop: string;
+  trophies: string;
+  mouseLook: string;
+  console: string;
+}
+export const DEFAULT_BINDS: Binds = {
+  forward: 'KeyW',
+  back: 'KeyS',
+  left: 'KeyA',
+  right: 'KeyD',
+  mash: 'Space',
+  shop: 'Tab',
+  trophies: 'KeyT',
+  mouseLook: 'KeyM',
+  console: 'Backquote',
+};
+export const BIND_LABELS: Record<keyof Binds, string> = {
+  forward: 'Walk forward',
+  back: 'Walk back',
+  left: 'Strafe left',
+  right: 'Strafe right',
+  mash: 'Mash / work harder',
+  shop: 'Open the shop',
+  trophies: 'Trophy case',
+  mouseLook: 'Toggle mouse-look',
+  console: 'Cheat console',
+};
 
 export interface WorldHooks {
   onEvent(e: GameEvent): void;
@@ -87,7 +122,7 @@ const APP_COLORS = [0xff6b6b, 0xffd43b, 0x69db7c, 0x4dd8ff, 0xb197fc, 0xff8fab, 
 const MAX_BOTS_SHOWN = 12;
 const MAX_RACKS_SHOWN = 14;
 const PARTICLES = 240;
-const BOUNDS = { x: 16.4, zMin: -8.8, zMax: 7.2 };
+const BOUNDS = { x: 17.0, zMin: -9.2, zMax: 7.8 };
 const YOGA_R = 0.75;
 const WALL_LINES = [
   'Your fear of falling behind drives you back to work.',
@@ -189,7 +224,7 @@ export class World {
   private dockStyle: string = '';
   private curtain = document.createElement('div');
   private piles = {
-    desk: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -7.4, -1.6, 'apps'),
+    desk: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -7.0, -1.2, 'apps'),
     inbox: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -6.3, -3.9, 'to test'),
     outbox: new WorkPile([0xffd43b, 0xfcc419, 0xffe066], -0.7, -3.9, 'tested'),
     dock: new WorkPile([0xffd43b, 0xfcc419, 0xffe066], 6.5, -2.4, 'to ship'),
@@ -217,6 +252,8 @@ export class World {
   private bodyFrame = document.createElement('div');
   /** while the cheat console has the keyboard, the world ignores it */
   typing = false;
+  /** which keys do what; the settings menu can change them */
+  binds: Binds = { ...DEFAULT_BINDS };
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -599,26 +636,18 @@ export class World {
       target.addEventListener(type, fn as EventListener);
       this.disposers.push(() => target.removeEventListener(type, fn as EventListener));
     };
-    const moveKeys = new Set([
-      'KeyW',
-      'KeyA',
-      'KeyS',
-      'KeyD',
-      'ArrowUp',
-      'ArrowDown',
-      'ArrowLeft',
-      'ArrowRight',
-    ]);
     on('keydown', (e) => {
       // typing into the cheat console is not walking
       if (this.typing || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
-      if (moveKeys.has(e.code)) {
+      const b = this.binds;
+      const arrows = e.code.startsWith('Arrow');
+      if (arrows || [b.forward, b.back, b.left, b.right].includes(e.code)) {
         this.keys.add(e.code);
         e.preventDefault();
-      } else if (e.code === 'Space') {
+      } else if (e.code === b.mash) {
         e.preventDefault();
         if (!e.repeat) this.tap();
-      } else if (e.code === 'KeyM' && !e.repeat) {
+      } else if (e.code === b.mouseLook && !e.repeat) {
         this.toggleMouseLook();
       } else if (e.code.startsWith('Digit')) {
         const st = STATIONS[Number(e.code.slice(5)) - 1];
@@ -843,7 +872,7 @@ export class World {
     if (seconds > 20 && this.game.cash > before) {
       this.hooks.onEvent({
         kind: 'toast',
-        text: `💤 While you were away the bots made $${fmt(this.game.cash - before)}.`,
+        text: `💤 While you were away the bots made ${money(this.game.cash - before)}.`,
         tone: 'good',
       });
     }
@@ -956,8 +985,9 @@ export class World {
     const speed = BASE_WALK_SPEED * g.walkMult;
     const k = this.keys;
     const fwd =
-      (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
-    const strafe = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+      (k.has(this.binds.forward) || k.has('ArrowUp') ? 1 : 0) -
+      (k.has(this.binds.back) || k.has('ArrowDown') ? 1 : 0);
+    const strafe = (k.has(this.binds.right) ? 1 : 0) - (k.has(this.binds.left) ? 1 : 0);
     const turn = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
     if (turn) this.look(turn * TURN_SPEED * dt, 0);
 
@@ -998,18 +1028,15 @@ export class World {
       }
     }
     this.collide();
-    const outside =
-      this.pos.x < -BOUNDS.x ||
-      this.pos.x > BOUNDS.x ||
-      this.pos.z < BOUNDS.zMin ||
-      this.pos.z > BOUNDS.zMax;
+    // only the doorway on the shipping side leads anywhere; walls and windows are just walls
+    const outside = this.pos.x > BOUNDS.x && this.pos.z > -7.5 && this.pos.z < 3.5;
     this.pos.x = clamp(this.pos.x, -BOUNDS.x, BOUNDS.x);
     this.pos.z = clamp(this.pos.z, BOUNDS.zMin, BOUNDS.zMax);
     // walking into the edge of the world gets a gentle reminder of why you cannot leave
     this.wallBumpCooldown -= dt;
     if (outside && (fwd || strafe) && this.wallBumpCooldown <= 0) {
-      this.wallBumpCooldown = 7;
-      this.hudFloater(WALL_LINES[Math.floor(Math.random() * WALL_LINES.length)], 'plain');
+      this.wallBumpCooldown = 9;
+      this.hudFloater(WALL_LINES[Math.floor(Math.random() * WALL_LINES.length)], 'note');
     }
     const moved = before.distanceTo(this.pos);
     this.playerVel.subVectors(this.pos, before).divideScalar(Math.max(dt, 1e-3));
@@ -1106,12 +1133,12 @@ export class World {
           break;
         case 'fixed':
           this.sfx.fixed();
-          this.hudFloater('🧯 FIXED! +$' + fmt(e.reward), 'good');
+          this.hudFloater('🧯 FIXED! +' + money(e.reward), 'good');
           this.burstAhead(24);
           break;
         case 'vc':
           this.sfx.cash();
-          this.hudFloater('💰 +$' + fmt(e.amount), 'big');
+          this.hudFloater('💰 +' + money(e.amount), 'big');
           this.burstAhead(40);
           break;
         case 'vc-spawn':
@@ -1471,7 +1498,7 @@ export class World {
       const shipped = g.apps - this.appsSeen;
       this.appsSeen = g.apps;
       if (shipped >= 0.5) {
-        this.worldFloater('+$' + fmt(shipped * g.appValue), 10, 4.2, -3, 'cash');
+        this.worldFloater('+' + money(shipped * g.appValue), 10, 4.2, -3, 'cash');
         if (g.station === 'ship') this.sfx.ship();
       }
     }

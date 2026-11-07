@@ -25,10 +25,11 @@ import {
   VENUES,
   WIFI,
 } from './game/content';
-import { fmt, fmtTime } from './game/format';
+import { fmt, fmtTime, money, setCurrency } from './game/format';
+import { Music, MusicMode } from './game/music';
 import { Game, GameEvent, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
 import { Sfx } from './game/sfx';
-import { World } from './game/world';
+import { BIND_LABELS, Binds, DEFAULT_BINDS, World } from './game/world';
 
 interface Toast {
   id: number;
@@ -53,6 +54,7 @@ const WORKING: Record<StationId, string> = {
 };
 
 const MAX_AWAY_SECONDS = 3600;
+const SETTINGS_KEY = 'vibe-tycoon-settings';
 
 @Component({
   selector: 'app-root',
@@ -66,8 +68,8 @@ const MAX_AWAY_SECONDS = 3600;
         <header class="topbar">
           <div class="stat cash">
             <span class="k">💵 Cash</span>
-            <span class="v">\${{ fmt(game.cash) }}</span>
-            <span class="s">+\${{ fmt(game.income) }}/s</span>
+            <span class="v">{{ money(game.cash) }}</span>
+            <span class="s">+{{ money(game.income) }}/s</span>
           </div>
           <div class="stat apm">
             <span class="k">📱 Apps / min</span>
@@ -77,7 +79,7 @@ const MAX_AWAY_SECONDS = 3600;
           <div class="stat model">
             <span class="k">🧠 Model</span>
             <span class="v small">{{ game.model.name }}</span>
-            <span class="s">\${{ fmt(game.appValue) }} per app</span>
+            <span class="s">{{ money(game.appValue) }} per app</span>
           </div>
           <div class="tools">
             <span class="clock">⏱️ {{ fmtTime(game.time) }}</span>
@@ -104,9 +106,7 @@ const MAX_AWAY_SECONDS = 3600;
             >
               🖱️ <kbd>M</kbd>
             </button>
-            <button class="tool" (click)="toggleMute()" title="Sound">
-              {{ muted() ? '🔇' : '🔊' }}
-            </button>
+            <button class="tool" (click)="openSettings()" title="Settings">⚙️</button>
             <button class="tool" (click)="reset()" title="Start over">
               {{ confirmReset() ? 'Really? ↺' : '↺' }}
             </button>
@@ -200,7 +200,7 @@ const MAX_AWAY_SECONDS = 3600;
               <span>{{
                 game.caffeineShakes
                   ? 'Hands ×2, legs ×1.4, heartbeat ×9'
-                  : 'Hands ×2, legs ×1.4, hands steady (tolerance)'
+                  : 'Hands ×2, legs ×1.4 — no jitters, you have built up a tolerance'
               }}</span>
             </div>
           }
@@ -278,7 +278,7 @@ const MAX_AWAY_SECONDS = 3600;
                 <small>{{ l.desc }}</small>
                 <small class="fx">Carries {{ fmt(l.cap) }} apps · ×1.25 your hands</small>
               </span>
-              <span class="cost">\${{ fmt(l.cost) }}</span>
+              <span class="cost">{{ money(l.cost) }}</span>
             </button>
           } @else {
             <div class="card"><small>The best laptop money can buy. It is mostly fans.</small></div>
@@ -302,7 +302,7 @@ const MAX_AWAY_SECONDS = 3600;
                   >BUILD ➜ TEST: {{ linkText(w.rate) }} (now {{ linkText(game.wifiRate) }})</small
                 >
               </span>
-              <span class="cost">\${{ fmt(w.cost) }}</span>
+              <span class="cost">{{ money(w.cost) }}</span>
             </button>
           }
           @if (game.nextBelt; as b) {
@@ -320,7 +320,7 @@ const MAX_AWAY_SECONDS = 3600;
                   >TEST ➜ SHIP: {{ linkText(b.rate) }} (now {{ linkText(game.beltRate) }})</small
                 >
               </span>
-              <span class="cost">\${{ fmt(b.cost) }}</span>
+              <span class="cost">{{ money(b.cost) }}</span>
             </button>
           }
           @if (!game.hauling) {
@@ -352,7 +352,7 @@ const MAX_AWAY_SECONDS = 3600;
                   pricier · room for {{ room(v.botCap) }} of each</small
                 >
               </span>
-              <span class="cost">\${{ fmt(v.cost) }}</span>
+              <span class="cost">{{ money(v.cost) }}</span>
             </button>
           } @else {
             <div class="card"><small>There is nowhere higher to go. Literally.</small></div>
@@ -384,7 +384,7 @@ const MAX_AWAY_SECONDS = 3600;
                 }
               </span>
               <span class="cost">{{
-                game.training !== null ? 'training…' : '$' + fmt(next.cost)
+                game.training !== null ? 'training…' : money(next.cost)
               }}</span>
             </button>
           } @else {
@@ -433,7 +433,7 @@ const MAX_AWAY_SECONDS = 3600;
                     @if (amount(p.id) > 1) {
                       <i>×{{ amount(p.id) }}</i>
                     }
-                    \${{ fmt(game.producerCost(p.id, amount(p.id))) }}
+                    {{ money(game.producerCost(p.id, amount(p.id))) }}
                   }
                 </span>
               </button>
@@ -441,7 +441,7 @@ const MAX_AWAY_SECONDS = 3600;
               <div class="item locked">
                 <span class="emoji">🔒</span>
                 <span class="body"
-                  ><b>???</b><small>Earn \${{ fmt(p.unlockAt) }} total to unlock.</small></span
+                  ><b>???</b><small>Earn {{ money(p.unlockAt) }} total to unlock.</small></span
                 >
               </div>
             }
@@ -467,7 +467,7 @@ const MAX_AWAY_SECONDS = 3600;
                 <small>{{ u.desc }}</small>
                 <small class="fx">{{ fx(u) }}</small>
               </span>
-              <span class="cost">\${{ fmt(u.cost) }}</span>
+              <span class="cost">{{ money(u.cost) }}</span>
             </button>
           } @empty {
             <div class="card"><small>Nothing new yet. Go make money.</small></div>
@@ -495,7 +495,7 @@ const MAX_AWAY_SECONDS = 3600;
                     }
                   </span>
                 </span>
-                <span class="cost">\${{ fmt(lvl.cost) }}</span>
+                <span class="cost">{{ money(lvl.cost) }}</span>
               </button>
             } @else {
               <div class="item locked">
@@ -572,6 +572,85 @@ const MAX_AWAY_SECONDS = 3600;
             <button class="go ghost" (click)="showComplete.set(false); showTrophies.set(true)">
               Admire the case
             </button>
+          </div>
+        </div>
+      }
+
+      @if (showSettings()) {
+        <div class="modal" (click)="showSettings.set(false); rebinding.set(null)">
+          <div class="sheet settings" (click)="$event.stopPropagation()">
+            <h1>⚙️ Settings</h1>
+            <h3>Currency <small>cosmetic: the numbers stay the same</small></h3>
+            <div class="seg">
+              @for (c of currencies; track c) {
+                <button [class.on]="currency() === c" (click)="pickCurrency(c)">{{ c }}</button>
+              }
+            </div>
+            <h3>Sound effects</h3>
+            <div class="slider">
+              <button
+                class="mute"
+                (click)="toggleMuted('sfx')"
+                [title]="sfxMuted() ? 'Unmute' : 'Mute'"
+              >
+                {{ sfxMuted() ? '🔇' : '🔊' }}
+              </button>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                [value]="sfxVol()"
+                (input)="setVol('sfx', $event)"
+              />
+              <b>{{ sfxMuted() ? 'muted' : sfxVol() + '%' }}</b>
+            </div>
+            <h3>Music</h3>
+            <div class="slider">
+              <button
+                class="mute"
+                (click)="toggleMuted('music')"
+                [title]="musicMuted() ? 'Unmute' : 'Mute'"
+              >
+                {{ musicMuted() ? '🔇' : '🎵' }}
+              </button>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                [value]="musicVol()"
+                (input)="setVol('music', $event)"
+              />
+              <b>{{ musicMuted() ? 'muted' : musicVol() + '%' }}</b>
+            </div>
+            <div class="seg small">
+              <button [class.on]="musicMode() === 'synth'" (click)="pickMusic('synth')">
+                Synth <small>made up live, reacts to your office</small>
+              </button>
+              <button [class.on]="musicMode() === 'track'" (click)="pickMusic('track')">
+                Track <small>the ambient recording</small>
+              </button>
+            </div>
+            <h3>
+              Keys <small>click one, then press the key you want</small>
+              <button class="link" (click)="resetBinds()">reset</button>
+            </h3>
+            <div class="binds">
+              @for (k of bindNames; track k) {
+                <span>{{ bindLabels[k] }}</span>
+                <button
+                  class="key"
+                  [class.listening]="rebinding() === k"
+                  (click)="rebinding.set(k)"
+                >
+                  {{ rebinding() === k ? 'press a key…' : keyName(binds()[k]) }}
+                </button>
+              }
+            </div>
+            <small
+              >Esc, the arrow keys and 1-4 always work. Clicking the world grabs the mouse.</small
+            >
+            <br />
+            <button class="go" (click)="showSettings.set(false)">Done</button>
           </div>
         </div>
       }
@@ -663,7 +742,21 @@ export class App implements OnDestroy {
   protected readonly showComplete = signal(false);
   protected readonly showTrophies = signal(false);
   protected readonly confirmReset = signal(false);
-  protected readonly muted = signal(this.sfx.muted);
+  private readonly music = new Music();
+  protected readonly showSettings = signal(false);
+  protected readonly currency = signal('$');
+  protected readonly sfxVol = signal(70);
+  protected readonly sfxMuted = signal(false);
+  protected readonly musicVol = signal(35);
+  protected readonly musicMuted = signal(false);
+  protected readonly musicMode = signal<MusicMode>('synth');
+  protected readonly binds = signal<Binds>({ ...DEFAULT_BINDS });
+  /** which action is waiting for a key press in the settings menu */
+  protected readonly rebinding = signal<keyof Binds | null>(null);
+  protected readonly bindNames = Object.keys(DEFAULT_BINDS) as (keyof Binds)[];
+  protected readonly bindLabels = BIND_LABELS;
+  protected readonly currencies = ['$', '€', '£', '¥', '₹', '₩', '₿', '🍌'];
+  protected readonly money = money;
   protected readonly qty = signal<Qty>(1);
 
   protected readonly stages = STAGE_UI;
@@ -714,13 +807,19 @@ export class App implements OnDestroy {
       this.sfx,
       {
         onEvent: (e) => this.onEvent(e),
-        onRefresh: () => this.frame.update((n) => n + 1),
+        onRefresh: () => {
+          this.frame.update((n) => n + 1);
+          const c = this.game.counts;
+          this.music.setScene(c.coder + c.tester + c.drone, this.game.tier);
+        },
         // clicking back into the world means "I'm playing": put every panel away
         onLocked: () => this.closeMenus(),
       },
     );
     if (away > 5) this.world.fastForward(away);
     this.world.start();
+    this.loadSettings();
+    this.music.arm();
     // handy from the devtools console: vibe.game.cash = 1e9, etc.
     (window as unknown as { vibe: unknown }).vibe = { game: this.game, world: this.world };
 
@@ -732,7 +831,15 @@ export class App implements OnDestroy {
   }
 
   private readonly onKey = (e: KeyboardEvent) => {
-    if (e.code === 'Backquote') {
+    // the settings menu is waiting for a key to bind
+    if (this.rebinding()) {
+      e.preventDefault();
+      if (e.code !== 'Escape') this.assignBind(this.rebinding()!, e.code);
+      this.rebinding.set(null);
+      return;
+    }
+    const b = this.binds();
+    if (e.code === b.console) {
       e.preventDefault();
       if (!e.repeat) this.toggleConsole();
       return;
@@ -740,21 +847,22 @@ export class App implements OnDestroy {
     if (this.consoleOpen() || (e.target as HTMLElement | null)?.tagName === 'INPUT') {
       if (e.code === 'Escape') this.toggleConsole();
       // Tab from the console: put the console away and bring up the shop
-      if (e.code === 'Tab') {
+      if (e.code === b.shop) {
         e.preventDefault();
         if (this.consoleOpen()) this.toggleConsole();
         if (!this.shopOpen()) this.toggleShop();
       }
       return;
     }
-    if (e.code === 'Tab') {
+    if (e.code === b.shop) {
       e.preventDefault();
       if (!e.repeat) this.toggleShop();
-    } else if (e.code === 'KeyT' && !e.repeat) {
+    } else if (e.code === b.trophies && !e.repeat) {
       this.showTrophies.update((v) => !v);
       if (this.showTrophies()) this.world?.releaseMouse();
     } else if (e.code === 'Escape') {
-      if (this.showTrophies()) this.showTrophies.set(false);
+      if (this.showSettings()) this.showSettings.set(false);
+      else if (this.showTrophies()) this.showTrophies.set(false);
       else if (this.showWin()) this.showWin.set(false);
       else if (this.shopOpen() && !this.mouseLook()) this.toggleShop();
     }
@@ -774,7 +882,7 @@ export class App implements OnDestroy {
         this.toast(e.text, e.tone ?? 'plain');
         break;
       case 'vc':
-        this.toast(`💰 ${e.text} +$${fmt(e.amount)}`, 'good');
+        this.toast(`💰 ${e.text} +${money(e.amount)}`, 'good');
         break;
       case 'tier':
         this.toast(`🧠 ${MODELS[e.tier].name} is online! ${MODELS[e.tier].tagline}`, 'big');
@@ -919,8 +1027,8 @@ export class App implements OnDestroy {
     if (g.station === 'lab' && g.training === null) {
       if (!g.nextModel) return '🧠 It knows you are standing here.';
       return g.cash >= g.nextModel.cost
-        ? `🧠 Press SPACE to start training ${g.nextModel.name} ($${fmt(g.nextModel.cost)}). Stay here and it trains 3× faster.`
-        : `🧠 This is where models level up. ${g.nextModel.name} costs $${fmt(g.nextModel.cost)}; once it is training, standing here makes it 3× faster.`;
+        ? `🧠 Press SPACE to start training ${g.nextModel.name} (${money(g.nextModel.cost)}). Stay here and it trains 3× faster.`
+        : `🧠 This is where models level up. ${g.nextModel.name} costs ${money(g.nextModel.cost)}; once it is training, standing here makes it 3× faster.`;
     }
     // while the network cannot move everything, tell the player what their laptop is for
     if (g.hauling) {
@@ -981,7 +1089,7 @@ export class App implements OnDestroy {
     const g = this.game;
     return [
       ['apps shipped', fmt(g.apps)],
-      ['cash earned', '$' + fmt(g.lifetime)],
+      ['cash earned', money(g.lifetime)],
       ['trophies', `${g.achieved.size}/${ACHIEVEMENTS.length}`],
       ['hq', VENUES[g.venue].name],
       ['model', g.model.name],
@@ -1008,6 +1116,7 @@ export class App implements OnDestroy {
       if (this.world) this.world.typing = false;
     }
     this.showTrophies.set(false);
+    this.showSettings.set(false);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -1076,9 +1185,106 @@ export class App implements OnDestroy {
     return n;
   }
 
-  protected toggleMute() {
-    this.sfx.toggle();
-    this.muted.set(this.sfx.muted);
+  // ---------------------------------------------------------------- settings
+
+  private loadSettings() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
+      if (typeof d.currency === 'string') this.currency.set(d.currency);
+      if (typeof d.sfxVol === 'number') this.sfxVol.set(d.sfxVol);
+      if (typeof d.sfxMuted === 'boolean') this.sfxMuted.set(d.sfxMuted);
+      if (typeof d.musicVol === 'number') this.musicVol.set(d.musicVol);
+      if (typeof d.musicMuted === 'boolean') this.musicMuted.set(d.musicMuted);
+      if (d.musicMode === 'synth' || d.musicMode === 'track') this.musicMode.set(d.musicMode);
+      if (d.binds && typeof d.binds === 'object') this.binds.set({ ...DEFAULT_BINDS, ...d.binds });
+    } catch {}
+    this.applySettings();
+  }
+
+  protected applySettings() {
+    setCurrency(this.currency());
+    this.sfx.setVolume(this.sfxMuted() ? 0 : this.sfxVol() / 100);
+    this.music.setMode(this.musicMode());
+    this.music.setVolume(this.musicMuted() ? 0 : this.musicVol() / 100);
+    if (this.world) this.world.binds = this.binds();
+    try {
+      localStorage.setItem(
+        SETTINGS_KEY,
+        JSON.stringify({
+          currency: this.currency(),
+          sfxVol: this.sfxVol(),
+          sfxMuted: this.sfxMuted(),
+          musicVol: this.musicVol(),
+          musicMuted: this.musicMuted(),
+          musicMode: this.musicMode(),
+          binds: this.binds(),
+        }),
+      );
+    } catch {}
+  }
+
+  protected setVol(which: 'sfx' | 'music', e: Event) {
+    const v = Number((e.target as HTMLInputElement).value);
+    (which === 'sfx' ? this.sfxVol : this.musicVol).set(v);
+    (which === 'sfx' ? this.sfxMuted : this.musicMuted).set(false);
+    this.applySettings();
+    if (which === 'sfx') this.sfx.clack();
+  }
+
+  protected toggleMuted(which: 'sfx' | 'music') {
+    (which === 'sfx' ? this.sfxMuted : this.musicMuted).update((m) => !m);
+    this.applySettings();
+  }
+
+  protected pickMusic(mode: MusicMode) {
+    this.musicMode.set(mode);
+    this.applySettings();
+  }
+
+  protected pickCurrency(c: string) {
+    this.currency.set(c);
+    this.applySettings();
+    this.sfx.buy();
+  }
+
+  /** A key may only do one thing: binding it somewhere steals it from wherever it was. */
+  protected assignBind(action: keyof Binds, code: string) {
+    this.binds.update((b) => {
+      const next = { ...b };
+      for (const k of this.bindNames) if (next[k] === code) next[k] = '';
+      next[action] = code;
+      return next;
+    });
+    this.applySettings();
+    this.sfx.buy();
+  }
+
+  protected resetBinds() {
+    this.binds.set({ ...DEFAULT_BINDS });
+    this.applySettings();
+  }
+
+  /** "KeyW" becomes "W", "Backquote" becomes "~", and so on. */
+  protected keyName(code: string): string {
+    if (!code) return 'unbound';
+    const nice: Record<string, string> = {
+      Backquote: '~',
+      Space: 'Space',
+      Tab: 'Tab',
+      ShiftLeft: 'L Shift',
+      ShiftRight: 'R Shift',
+      ControlLeft: 'L Ctrl',
+      AltLeft: 'L Alt',
+      Enter: 'Enter',
+      Backspace: 'Backspace',
+      CapsLock: 'Caps',
+    };
+    return nice[code] ?? code.replace(/^Key|^Digit|^Arrow/, '');
+  }
+
+  protected openSettings() {
+    this.showSettings.set(true);
+    this.world?.releaseMouse();
   }
 
   protected reset() {

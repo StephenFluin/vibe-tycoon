@@ -1,23 +1,28 @@
-const MUTE_KEY = 'vibe-tycoon-muted';
-
 /** Tiny synth: every sound in the game is a couple of oscillator blips. */
 export class Sfx {
   muted = false;
+  private volume = 0.7;
   private ctx?: AudioContext;
+  private master?: GainNode;
   private noise?: AudioBuffer;
   private lastShip = 0;
 
-  constructor() {
-    try {
-      this.muted = localStorage.getItem(MUTE_KEY) === '1';
-    } catch {}
+  /** 0..1; 0 behaves like mute. */
+  setVolume(v: number) {
+    this.volume = v;
+    this.muted = v <= 0;
+    if (this.master) this.master.gain.value = this.volume;
   }
 
-  toggle() {
-    this.muted = !this.muted;
-    try {
-      localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0');
-    } catch {}
+  /** Every sound goes through one gain node so the settings slider can turn it all down. */
+  private out(): AudioNode {
+    this.ctx ??= new AudioContext();
+    if (!this.master) {
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.volume;
+      this.master.connect(this.ctx.destination);
+    }
+    return this.master;
   }
 
   private tone(
@@ -40,7 +45,7 @@ export class Sfx {
       if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
       gain.gain.setValueAtTime(vol, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      osc.connect(gain).connect(this.ctx.destination);
+      osc.connect(gain).connect(this.out());
       osc.start(t);
       osc.stop(t + dur + 0.02);
     } catch {}
@@ -73,7 +78,7 @@ export class Sfx {
       const vol = 0.06 * strength * (0.75 + Math.random() * 0.5);
       gain.gain.setValueAtTime(vol, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
-      src.connect(filter).connect(gain).connect(ctx.destination);
+      src.connect(filter).connect(gain).connect(this.out());
       src.start(t);
       src.stop(t + 0.06);
       // the little plastic tick on top of the thock
