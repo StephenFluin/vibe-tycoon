@@ -500,6 +500,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'oncall', emoji: '📟', name: 'On-Call Legend', desc: 'Fix 6 incidents.', check: (g) => g.stats.fixed >= 6 },
   { id: 'fine', emoji: '🐶', name: 'This Is Fine', desc: 'Let an incident burn itself out.', secret: true, check: (g) => g.stats.ignored >= 1 },
   { id: 'sip', emoji: '☕', name: 'First Sip', desc: 'Drink from the coffee machine.', check: (g) => g.stats.coffees >= 1 },
+  { id: 'tolerance', emoji: '🫨', name: 'Caffeine Tolerance', desc: 'Drink 5 coffees. The shakes stop; the speed stays.', check: (g) => g.stats.coffees >= 5 },
   { id: 'espresso', emoji: '🩸', name: 'Blood Type: Espresso', desc: 'Drink 10 coffees.', check: (g) => g.stats.coffees >= 10 },
   { id: 'boop', emoji: '🐈', name: 'Boop', desc: 'Boop the office cat.', secret: true, check: (g) => g.stats.boops >= 1 },
   { id: 'catperson', emoji: '😻', name: 'Certified Cat Person', desc: 'Boop the cat 15 times. It tolerates you.', secret: true, check: (g) => g.stats.boops >= 15 },

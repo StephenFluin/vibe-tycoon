@@ -18,15 +18,13 @@ function deskLegs(g: THREE.Group, w: number, d: number, h: number, color: number
 
 // ------------------------------------------------------------------ stations
 
-export function codeDesk(): Prop {
-  const g = new THREE.Group();
-  g.add(box(3.2, 0.16, 1.4, mat(WOOD), 0, 1.0, 0));
-  deskLegs(g, 2.8, 1.0, 0.95, 0xb07d48);
-  // a gloriously chunky CRT
-  g.add(box(1.9, 1.3, 0.9, mat(0xefe6d5), 0, 1.85, -0.25));
-  g.add(box(0.7, 0.2, 0.6, mat(0xd8cdb8), 0, 1.15, -0.25));
-  // the screen is an endless chat with the model: your prompts on the right, its essays on the
-  // left, all abstract bars; it scrolls while you work, with a fixed input box at the bottom
+/**
+ * An endless chat with the model, as abstract bars: your prompts on the right, its essays on the
+ * left. The BUILD monitor scrolls through it, and so does every Code Monkey's laptop.
+ */
+let sharedChat: HTMLCanvasElement | null = null;
+function chatCanvas(): HTMLCanvasElement {
+  if (sharedChat) return sharedChat;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 1024;
@@ -88,10 +86,28 @@ export function codeDesk(): Prop {
     }
     y += 16;
   }
-  const tex = new THREE.CanvasTexture(canvas);
+  sharedChat = canvas;
+  return canvas;
+}
+
+/** A fresh texture over the shared chat canvas, so each screen can scroll on its own. */
+function chatTexture(repeatY: number): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(chatCanvas());
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.repeat.set(1, 0.32);
+  tex.repeat.set(1, repeatY);
+  tex.offset.y = Math.random();
+  return tex;
+}
+
+export function codeDesk(): Prop {
+  const g = new THREE.Group();
+  g.add(box(3.2, 0.16, 1.4, mat(WOOD), 0, 1.0, 0));
+  deskLegs(g, 2.8, 1.0, 0.95, 0xb07d48);
+  // a gloriously chunky CRT
+  g.add(box(1.9, 1.3, 0.9, mat(0xefe6d5), 0, 1.85, -0.25));
+  g.add(box(0.7, 0.2, 0.6, mat(0xd8cdb8), 0, 1.15, -0.25));
+  const tex = chatTexture(0.32);
   const screen = new THREE.Mesh(
     new THREE.PlaneGeometry(1.55, 1.0),
     new THREE.MeshBasicMaterial({ map: tex }),
@@ -388,14 +404,25 @@ export function coderBot(): Prop {
   body.add(...arms);
   g.add(body);
   g.add(box(0.5, 0.04, 0.34, mat(0x343a55), 0, 0.3, 0.55)); // laptop
-  const lid = box(0.5, 0.32, 0.04, glow(0x4dd8ff, 0.7), 0, 0.46, 0.72);
+  const lid = box(0.5, 0.32, 0.04, mat(0x343a55), 0, 0.46, 0.72);
   lid.rotation.x = 0.25;
   g.add(lid);
+  // a tiny version of the main screen: the same chat, scrolling at its own pace
+  const chat = chatTexture(0.08);
+  const tiny = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.44, 0.26),
+    new THREE.MeshBasicMaterial({ map: chat }),
+  );
+  tiny.position.set(0, 0.46, 0.741);
+  tiny.rotation.x = 0.25;
+  tiny.rotateY(Math.PI);
+  g.add(tiny);
   const seed = Math.random() * 10;
   return {
     group: g,
-    update(_dt, t, activity) {
+    update(dt, t, activity) {
       const s = t * (6 + activity * 14) + seed;
+      chat.offset.y -= dt * activity * 0.12;
       body.position.y = Math.abs(Math.sin(s * 0.5)) * 0.06;
       arms[0].position.y = 0.55 + Math.sin(s * 2) * 0.07;
       arms[1].position.y = 0.55 + Math.cos(s * 2) * 0.07;

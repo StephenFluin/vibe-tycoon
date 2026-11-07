@@ -540,6 +540,11 @@ export class Game {
     return this.venue === 1 && this.bulbLife <= 0;
   }
 
+  /** Caffeine still speeds you up after the tolerance trophy; it just stops rattling the camera. */
+  get caffeineShakes() {
+    return this.caffeine > 0 && !this.achieved.has('tolerance');
+  }
+
   get coffeeReady() {
     return this.coffeeWait <= 0 && this.caffeine <= 0;
   }

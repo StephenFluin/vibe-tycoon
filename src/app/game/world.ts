@@ -897,12 +897,12 @@ export class World {
       this.hands.setFingers(g.implants.fingers);
       this.overlay.dataset['eyes'] = String(g.implants.eyes);
     }
-    const buzz = g.caffeine > 0 ? 1 : 0;
+    const buzz = g.caffeineShakes ? 1 : 0;
     this.overlay.dataset['caffeine'] = String(buzz);
     this.hands.update(dt, this.pose, this.camera.aspect, buzz);
     // the hands clack away on their own while you stand at a station; mashing adds louder ones
     if (this.pose === 'work' && g.station && g.station !== 'lab') {
-      const perSecond = (5 + g.implants.fingers * 1.5 + g.laptopTier) * (buzz ? 1.6 : 1);
+      const perSecond = (5 + g.implants.fingers * 1.5 + g.laptopTier) * (g.caffeine > 0 ? 1.6 : 1);
       this.typingDebt += dt * perSecond;
       // bursts of a few keys with little pauses, like a real typist rather than a metronome
       while (this.typingDebt >= 1) {
@@ -1508,7 +1508,7 @@ export class World {
     const g = this.game;
     const cam = this.camera;
     const legs = g.implants.legs;
-    const buzz = g.caffeine > 0;
+    const buzz = g.caffeineShakes;
     // feet bob, wheels glide, hover-hips float
     const hovering = legs >= 4;
     this.hover = damp(this.hover, hovering ? 0.38 : 0, 4, dt);

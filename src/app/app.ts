@@ -197,7 +197,11 @@ const MAX_AWAY_SECONDS = 3600;
           @if (game.caffeine > 0) {
             <div class="banner coffee">
               <b>☕ CAFFEINE RUSH {{ ceil(game.caffeine) }}s</b>
-              <span>Hands ×2, legs ×1.4, heartbeat ×9</span>
+              <span>{{
+                game.caffeineShakes
+                  ? 'Hands ×2, legs ×1.4, heartbeat ×9'
+                  : 'Hands ×2, legs ×1.4, hands steady (tolerance)'
+              }}</span>
             </div>
           }
         </div>
