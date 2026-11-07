@@ -1,6 +1,6 @@
 # Vibe Tycoon
 
-A first-person 3D idle / incremental game about living through the AI era, built with Angular and
+A first-person 3D incremental game about living through the AI era, built with Angular and
 three.js.
 
 You start in your mom's garage, typing code onto a hand-me-down laptop and physically carrying it

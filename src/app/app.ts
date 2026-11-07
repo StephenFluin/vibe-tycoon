@@ -256,7 +256,7 @@ const MAX_AWAY_SECONDS = 3600;
 
       <aside class="shop">
         <div class="shop-head">
-          <h1 class="logo">Vibe Tycoon <small>an idle game about the AI era</small></h1>
+          <h1 class="logo">Vibe Tycoon <small>an incremental game about the AI era</small></h1>
           <button class="close" (click)="toggleShop()" title="Close shop (Tab)">✕</button>
         </div>
 
