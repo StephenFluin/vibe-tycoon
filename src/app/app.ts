@@ -698,6 +698,12 @@ export class App implements OnDestroy {
     }
     if (this.consoleOpen() || (e.target as HTMLElement | null)?.tagName === 'INPUT') {
       if (e.code === 'Escape') this.toggleConsole();
+      // Tab from the console: put the console away and bring up the shop
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        if (this.consoleOpen()) this.toggleConsole();
+        if (!this.shopOpen()) this.toggleShop();
+      }
       return;
     }
     if (e.code === 'Tab') {
