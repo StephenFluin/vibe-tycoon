@@ -134,6 +134,8 @@ export class World {
   private hover = 0;
   private fovBase = 68;
   private pose: Pose = 'idle';
+  /** keystrokes owed by the background typing sound while working at a station */
+  private typingDebt = 0;
   private keys = new Set<string>();
   private drag: { x: number; y: number; moved: number; touch: boolean } | null = null;
   private locked = false;
@@ -885,6 +887,18 @@ export class World {
     const buzz = g.caffeine > 0 ? 1 : 0;
     this.overlay.dataset['caffeine'] = String(buzz);
     this.hands.update(dt, this.pose, this.camera.aspect, buzz);
+    // the hands clack away on their own while you stand at a station; mashing adds louder ones
+    if (this.pose === 'work' && g.station && g.station !== 'lab') {
+      const perSecond = (5 + g.implants.fingers * 1.5 + g.laptopTier) * (buzz ? 1.6 : 1);
+      this.typingDebt += dt * perSecond;
+      // bursts of a few keys with little pauses, like a real typist rather than a metronome
+      while (this.typingDebt >= 1) {
+        this.typingDebt -= 1 + Math.random() * 0.8;
+        this.sfx.clack(0.45);
+      }
+    } else {
+      this.typingDebt = 0;
+    }
     this.rig.update(dt, this.pose, buzz);
     this.rig.root.rotation.y = Math.sin(this.t * 0.6) * 0.7;
 

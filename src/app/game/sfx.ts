@@ -4,6 +4,7 @@ const MUTE_KEY = 'vibe-tycoon-muted';
 export class Sfx {
   muted = false;
   private ctx?: AudioContext;
+  private noise?: AudioBuffer;
   private lastShip = 0;
 
   constructor() {
@@ -45,8 +46,39 @@ export class Sfx {
     } catch {}
   }
 
-  clack() {
-    this.tone(500 + Math.random() * 700, 0.035, 'square', 0.025);
+  /**
+   * One key of a mechanical keyboard: a short burst of filtered noise for the thock plus a tiny
+   * click on top. `strength` 1 is a deliberate mash; the background typing uses less.
+   */
+  clack(strength = 1) {
+    if (this.muted) return;
+    try {
+      this.ctx ??= new AudioContext();
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      const ctx = this.ctx;
+      if (!this.noise) {
+        this.noise = ctx.createBuffer(1, ctx.sampleRate * 0.08, ctx.sampleRate);
+        const data = this.noise.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      const t = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.playbackRate.value = 0.8 + Math.random() * 0.5;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1400 + Math.random() * 1800;
+      filter.Q.value = 1.2;
+      const gain = ctx.createGain();
+      const vol = 0.09 * strength * (0.75 + Math.random() * 0.5);
+      gain.gain.setValueAtTime(vol, t);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      src.connect(filter).connect(gain).connect(ctx.destination);
+      src.start(t);
+      src.stop(t + 0.06);
+      // the little plastic tick on top of the thock
+      this.tone(2200 + Math.random() * 1500, 0.012, 'square', 0.012 * strength);
+    } catch {}
   }
   ship() {
     const now = performance.now();
