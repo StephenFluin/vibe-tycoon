@@ -381,6 +381,7 @@ const MAX_AWAY_SECONDS = 3600;
               class="item"
               [class.afford]="game.cash >= u.cost"
               [class.win]="u.win"
+              [class.rules]="!!u.note"
               [disabled]="game.cash < u.cost"
               (click)="buy(game.buyUpgrade(u.id))"
             >
@@ -765,14 +766,17 @@ export class App implements OnDestroy {
             ? '👉 Your laptop is full of code. Take it to TEST (press 2).'
             : '👉 You are carrying code. Take it to TEST (press 2), or fill up at CODE first.';
         }
-        if (!g.conveyor && g.outbox >= 1)
-          return '👉 Tested builds are waiting at TEST. Go pick them up (press 2).';
+        if (!g.conveyor && g.outbox >= 1) {
+          return g.outbox > g.laptopCap * 2
+            ? '👉 Builds are piling up at TEST. Carry them, or buy the CI/CD Conveyor so they move themselves.'
+            : '👉 Tested builds are waiting at TEST. Go pick them up (press 2).';
+        }
         if (!g.wifi && g.desk >= 1) return '👉 Code is piling up at CODE. Go pick it up (press 1).';
         if (g.apps < 1)
           return '👉 Step 1: walk up to the CODE desk (press 1, click it, or WASD) and fill your laptop.';
       }
       if (!g.wifi && g.desk > g.laptopCap * 3)
-        return '📦 Code is piling up faster than you can carry it. Bigger laptop? Wi-Fi?';
+        return '📦 Code is piling up faster than you can carry it. Bigger laptop, or buy Office Wi-Fi in the shop so it moves itself.';
     }
     if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
     if (this.mouseLook()) return '🖱️ Mouse-look on. Tab opens the shop, Esc frees the cursor.';

@@ -405,7 +405,7 @@ export const MILESTONES: { perMin: number; text: string }[] = [
 /** Where the coffee machine lives (front-left corner of the office). */
 export const COFFEE_SPOT = { x: -12.5, z: 5 };
 /** Where you stand to change the haunted fluorescent tube in the C-grade office. */
-export const BULB_SPOT = { x: -4, z: 6.6 };
+export const BULB_SPOT = { x: 12.2, z: 6.2 };
 /** Seconds of hands-on fiddling to swap the tube. */
 export const BULB_FIX_SECONDS = 4;
 /** How long a fresh tube lasts before it starts flickering again (random, in seconds). */

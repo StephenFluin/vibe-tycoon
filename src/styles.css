@@ -886,6 +886,13 @@ kbd {
 .item.big.afford {
   background: #eebefa;
 }
+.item.rules {
+  border-color: #5f3dc4;
+  background: #f3f0ff;
+}
+.item.rules .fx {
+  color: #5f3dc4;
+}
 .item.win {
   background: linear-gradient(120deg, #ffe066, #ff8fab, #b197fc);
 }
