@@ -648,10 +648,14 @@ export class World {
       if (this.typing || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
       const b = this.binds;
       // while an answer is up for judgement, left/right are thumbs down/up, not turning
-      if (this.game.card && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
-        e.preventDefault();
-        if (!e.repeat) this.judge(e.code === 'ArrowRight');
-        return;
+      if (this.game.card) {
+        const down = e.code === 'ArrowLeft' || e.code === b.left;
+        const up = e.code === 'ArrowRight' || e.code === b.right;
+        if (down || up) {
+          e.preventDefault();
+          if (!e.repeat) this.judge(up);
+          return;
+        }
       }
       const arrows = e.code.startsWith('Arrow');
       if (arrows || [b.forward, b.back, b.left, b.right].includes(e.code)) {
@@ -1088,7 +1092,10 @@ export class World {
     const fwd =
       (k.has(this.binds.forward) || k.has('ArrowUp') ? 1 : 0) -
       (k.has(this.binds.back) || k.has('ArrowDown') ? 1 : 0);
-    const strafe = (k.has(this.binds.right) ? 1 : 0) - (k.has(this.binds.left) ? 1 : 0);
+    // while judging, left/right are thumbs down/up; walk forward or back to leave the lab
+    const strafe = g.card
+      ? 0
+      : (k.has(this.binds.right) ? 1 : 0) - (k.has(this.binds.left) ? 1 : 0);
     const turn = g.card ? 0 : (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
     if (turn) this.look(turn * TURN_SPEED * dt, 0);
 

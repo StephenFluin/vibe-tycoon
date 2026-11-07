@@ -93,8 +93,6 @@ export interface Stats {
 }
 const TAP_BANK_MAX = 1;
 /** Being at the lab trains this many times faster than leaving it alone. */
-/** a correct judgement is worth this fraction of the run; a wrong one costs half that */
-const JUDGE_SHARE = 0.1;
 
 export const SAVE_KEY = 'vibe-tycoon-save-v1';
 
@@ -548,15 +546,16 @@ export class Game {
   }
 
   private tickTraining(dt: number, _work: number) {
-    // you can judge the model whenever you are at TRAIN: it fine-tunes it even between runs
-    if (this.station === 'lab') {
+    // a paid run takes the time it takes; nothing you do at the lab hurries it
+    const running = this.training !== null && !!this.nextModel;
+    // between runs, standing at TRAIN deals answers to judge: that is how a finished model improves
+    if (this.station === 'lab' && !running) {
       if (!this.card) this.dealCard();
     } else {
       this.card = null;
     }
-    if (this.training === null || !this.nextModel) return;
-    // a paid run trickles along on its own; judging answers is what really moves it
-    this.training += dt;
+    if (!running) return;
+    this.training! += dt;
     this.finishTrainingIfDone();
   }
 
@@ -583,13 +582,11 @@ export class Game {
   }
 
   /**
-   * Thumbs up or down on the current answer. Right calls push the run forward (more with a
-   * brain implant, and a streak bonus); wrong calls set it back a little.
+   * Thumbs up or down on the current answer. Right calls fine-tune the current model (more with
+   * a brain implant, and a streak bonus); wrong calls undo a little of that.
    */
   judge(good: boolean): boolean | null {
     if (!this.card) return null;
-    const next = this.nextModel;
-    const running = this.training !== null && !!next;
     const correct = good === this.card.truth;
     if (correct) {
       this.streak++;
@@ -597,13 +594,11 @@ export class Game {
       this.stats.bestStreak = Math.max(this.stats.bestStreak, this.streak);
       const bonus = this.streak >= 5 ? 1.5 : 1;
       // every right call makes the current model a little better, for good
-      this.tuning += TUNE_STEP * bonus;
-      if (running) this.training! += next!.train * JUDGE_SHARE * this.aura * bonus;
+      this.tuning += TUNE_STEP * bonus * this.aura;
     } else {
       this.streak = 0;
       this.stats.misjudged++;
       this.tuning = Math.max(0, this.tuning - TUNE_STEP);
-      if (running) this.training = Math.max(0, this.training! - next!.train * JUDGE_SHARE * 0.5);
     }
     this.events.push({ kind: 'judge', correct, streak: this.streak });
     this.dealCard();
@@ -877,8 +872,10 @@ export class Game {
     try {
       const d = JSON.parse(json);
       if (typeof d.cash !== 'number') return 0;
-      this.cash = d.cash;
-      this.lifetime = d.lifetime;
+      // a save from a buggy build could hold NaN; every number gets scrubbed on the way in
+      const num = (v: unknown, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+      this.cash = num(d.cash);
+      this.lifetime = num(d.lifetime);
       const piles: unknown[] = d.piles ?? [0, d.code, 0, d.builds];
       [this.desk, this.inbox, this.outbox, this.dock, this.laptop.code, this.laptop.builds] = [
         0, 1, 2, 3, 4, 5,
@@ -891,11 +888,12 @@ export class Game {
       if (this.owned.delete('conveyor')) this.beltTier = BELTS.length - 1;
       this.venue = Math.min(d.venue ?? 0, VENUES.length - 1);
       this.bulbLife = d.bulbLife ?? 0;
-      this.apps = d.apps;
-      this.time = d.time;
-      Object.assign(this.counts, d.counts);
+      this.apps = num(d.apps);
+      this.time = num(d.time);
+      for (const k of Object.keys(this.counts) as ProducerId[])
+        this.counts[k] = Math.max(0, Math.floor(num(d.counts?.[k])));
       this.tier = Math.min(d.tier, MODELS.length - 1);
-      this.training = d.training;
+      this.training = d.training === null || d.training === undefined ? null : num(d.training);
       this.owned = new Set(d.owned);
       Object.assign(this.implants, d.implants);
       this.milestones = d.milestones ?? 0;

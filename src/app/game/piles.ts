@@ -61,7 +61,8 @@ export class Heap {
 
   /** Ease toward showing `n` boxes (so piles swell and drain instead of popping). */
   set(n: number, dt: number) {
-    const target = Math.max(0, Math.min(this.max, n));
+    // a NaN here would ask WebGL to draw a negative number of boxes, forever
+    const target = Number.isFinite(n) ? Math.max(0, Math.min(this.max, n)) : 0;
     this.shown = Math.abs(target - this.shown) < 0.6 ? target : damp(this.shown, target, 7, dt);
     this.mesh.count = Math.round(this.shown);
   }

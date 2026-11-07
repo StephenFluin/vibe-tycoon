@@ -50,7 +50,7 @@ const WORKING: Record<StationId, string> = {
   code: '✨ Prompting!',
   test: '🧪 Pasting errors back into the model!',
   ship: '🚀 Shipping!',
-  lab: '🧠 Judging the model!',
+  lab: '🧠 Waiting on the training run.',
   bulb: '💡 Up the ladder, swapping the tube…',
 };
 
@@ -208,8 +208,8 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               <b>🧠 Training {{ next.name }}… {{ floor(game.trainingProgress * 100) }}%</b>
               <span>{{
                 game.station === 'lab'
-                  ? 'Judge its answers to train it faster'
-                  : 'Stand at TRAIN and judge its answers to speed it up'
+                  ? 'Nothing to do but wait; judge its answers once it is done'
+                  : 'It trains on its own; judging answers at TRAIN afterwards makes it better'
               }}</span>
               <span class="bar"><i [style.width.%]="game.trainingProgress * 100"></i></span>
             </button>
@@ -256,7 +256,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               <span>{{ card.answer }}</span>
             </div>
             <div class="verdict">
-              <button class="thumb bad" (click)="judge(false)">👎 <kbd>←</kbd></button>
+              <button class="thumb bad" (click)="judge(false)">👎 <kbd>A</kbd><kbd>←</kbd></button>
               <span
                 class="tune"
                 title="Fine-tuning from judging: bots and app value, until the next model"
@@ -272,7 +272,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                   is this a good answer?
                 }
               </span>
-              <button class="thumb good" (click)="judge(true)">👍 <kbd>→</kbd></button>
+              <button class="thumb good" (click)="judge(true)">👍 <kbd>D</kbd><kbd>→</kbd></button>
             </div>
           </div>
         }
@@ -1126,15 +1126,15 @@ export class App implements OnDestroy {
     if (g.incident && g.station === g.incident.stage) return '🧯 Fixing it… MASH!';
     if (g.card) {
       return g.training !== null
-        ? '🧠 Good answer or bad answer? ← down, → up. Right calls push the training run and fine-tune the model.'
-        : `🧠 Good answer or bad answer? ← down, → up. Each right call fine-tunes ${g.model.name} by ${(TUNE_STEP * 100).toFixed(2)}%, until you replace it.`;
+        ? '🧠 Training…'
+        : `🧠 Good answer or bad answer? A/← thumbs down, D/→ thumbs up. Each right call fine-tunes ${g.model.name} by ${(TUNE_STEP * 100).toFixed(2)}%, until you replace it.`;
     }
     if (g.station === 'bulb')
       return g.bulbFlickering
         ? '💡 Changing the bulb… mash SPACE!'
         : '💡 The light is fine now. Honestly, well done.';
     if (g.station === 'lab' && g.training === null && g.nextModel && g.cash >= g.nextModel.cost) {
-      return `🧠 Press SPACE to start training ${g.nextModel.name} (${money(g.nextModel.cost)}). Judging answers meanwhile fine-tunes ${g.model.name}.`;
+      return `🧠 Press SPACE to start training ${g.nextModel.name} (${money(g.nextModel.cost)}). It trains on its own; judge its answers here afterwards to fine-tune it.`;
     }
     // while the network cannot move everything, tell the player what their laptop is for
     if (g.hauling) {

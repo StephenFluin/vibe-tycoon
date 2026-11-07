@@ -1372,7 +1372,6 @@ function tower(): VenueScene {
     group: g,
     colliders: [
       around(-13, 5, 1.3), // holographic globe
-      around(-6, 6.2, 3.5, 1.5), // the pool
       around(-15.6, ROOM.zBack + 1, 0.4), // antenna
       ...[-1, 1].flatMap((sx) => [
         around(sx * (ROOM.x - 0.8), ROOM.zBack + 0.8, 0.5),
