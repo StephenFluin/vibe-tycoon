@@ -303,7 +303,9 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               </span>
             </div>
           }
-          <div class="hint">{{ hint() }}</div>
+          @if (hint(); as h) {
+            <div class="hint">{{ h }}</div>
+          }
           @if (game.station) {
             <button class="mash" (pointerdown)="mash($event)">MASH! <kbd>space</kbd></button>
           }
@@ -1238,7 +1240,8 @@ export class App implements OnDestroy {
         return '📦 Builds are piling up faster than you can carry them. Bigger laptop, or buy Wi-Fi in the Network section so some of them move themselves.';
     }
     if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
-    if (this.mouseLook()) return '🖱️ Mouse-look on. Tab opens the shop, Esc frees the cursor.';
+    // with the mouse grabbed and nothing to say, say nothing
+    if (this.mouseLook()) return '';
     return '🖱️ Click the world to look around with the mouse. WASD to walk · Tab for the shop.';
   }
 
