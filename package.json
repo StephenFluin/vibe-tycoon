@@ -1,12 +1,16 @@
 {
   "name": "vibe-tycoon",
-  "version": "0.0.0",
+  "version": "32.1.9",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "balance": "esbuild tools/balance.ts --bundle --platform=node --format=esm --log-level=warning | node --input-type=module -"
+    "balance": "esbuild tools/balance.ts --bundle --platform=node --format=esm --log-level=warning | node --input-type=module -",
+    "desktop": "ng build --base-href ./ && electron .",
+    "dist:mac": "ng build --base-href ./ && electron-builder --mac",
+    "dist:win": "ng build --base-href ./ && electron-builder --win",
+    "dist:linux": "ng build --base-href ./ && electron-builder --linux"
   },
   "private": true,
   "packageManager": "npm@11.19.0",
@@ -26,7 +30,73 @@
     "@angular/build": "^22.2.6",
     "@angular/cli": "^22.2.6",
     "@angular/compiler-cli": "^22.2.0",
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2"
+  },
+  "description": "Vibe Tycoon: a first-person incremental game about the AI era. Prompt, test, ship, repeat.",
+  "author": "Stephen Fluin",
+  "main": "desktop/main.js",
+  "build": {
+    "appId": "com.stephenfluin.vibetycoon",
+    "productName": "Vibe Tycoon",
+    "directories": {
+      "output": "release",
+      "buildResources": "desktop/build"
+    },
+    "files": [
+      "desktop/main.js",
+      "dist/vibe-tycoon/browser/**/*"
+    ],
+    "mac": {
+      "category": "public.app-category.games",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "darkModeSupport": true
+    },
+    "dmg": {
+      "title": "Vibe Tycoon",
+      "background": null,
+      "icon": null,
+      "contents": [
+        {
+          "x": 130,
+          "y": 150
+        },
+        {
+          "x": 410,
+          "y": 150,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game"
+    }
   }
 }

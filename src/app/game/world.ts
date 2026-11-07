@@ -1171,12 +1171,27 @@ export class World {
 
   // ---------------------------------------------------------------- loop
 
+  /** frames per second and what each one costs the GPU, refreshed once a second (shown in Settings) */
+  readonly perf = { fps: 0, calls: 0, triangles: 0 };
+  private perfFrames = 0;
+  private perfSince = 0;
+
   start() {
     this.last = performance.now();
+    this.perfSince = this.last;
     const frame = (now: number) => {
       this.raf = requestAnimationFrame(frame);
       let dt = (now - this.last) / 1000;
       this.last = now;
+      this.perfFrames++;
+      if (now - this.perfSince >= 1000) {
+        const info = this.renderer.info.render;
+        this.perf.fps = Math.round((this.perfFrames * 1000) / (now - this.perfSince));
+        this.perf.calls = info.calls;
+        this.perf.triangles = info.triangles;
+        this.perfFrames = 0;
+        this.perfSince = now;
+      }
       if (dt > 0.25) {
         // the tab was in the background: let the bots catch up quietly
         this.fastForward(Math.min(dt, 2 * 3600));

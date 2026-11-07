@@ -31,6 +31,7 @@ import { Music, MusicMode } from './game/music';
 import { Game, GameEvent, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
 import { Sfx } from './game/sfx';
 import { BIND_LABELS, Binds, DEFAULT_BINDS, World } from './game/world';
+import { version } from '../../package.json';
 
 interface Toast {
   id: number;
@@ -723,6 +724,8 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             <small
               >Esc, the arrow keys and 1-4 always work. Clicking the world grabs the mouse.</small
             >
+            <br />
+            <small class="perf">Vibe Tycoon v{{ version }} · {{ perf() }}</small>
             <h3>Start over <small>wipes the save, trophies and all</small></h3>
             <button class="go ghost" (click)="reset()">
               {{ confirmReset() ? 'Really? Wipe it ↺' : 'New game ↺' }}
@@ -864,6 +867,7 @@ export class App implements OnDestroy {
   protected readonly qty = signal<Qty>(1);
 
   protected readonly stages = STAGE_UI;
+  protected readonly version = version;
   /** what each station's speed counts */
   protected readonly unitOf: Record<Stage, string> = {
     code: 'built',
@@ -933,7 +937,11 @@ export class App implements OnDestroy {
     this.loadSettings();
     this.music.arm();
     // handy from the devtools console: vibe.game.cash = 1e9, etc.
-    (window as unknown as { vibe: unknown }).vibe = { game: this.game, world: this.world, music: this.music };
+    (window as unknown as { vibe: unknown }).vibe = {
+      game: this.game,
+      world: this.world,
+      music: this.music,
+    };
 
     this.timers.push(setInterval(this.save, 10_000));
     this.timers.push(setInterval(() => this.nextNews(), 9_000));
@@ -1045,6 +1053,13 @@ export class App implements OnDestroy {
   }
 
   // ---------------------------------------------------------------- template helpers
+
+  /** the line at the bottom of Settings: how the renderer is coping */
+  protected perf(): string {
+    const p = this.world?.perf;
+    if (!p || !p.fps) return '';
+    return `${p.fps} fps · ${fmt(p.calls)} draw calls · ${fmt(p.triangles)} triangles per frame`;
+  }
 
   protected goTo(id: StationId) {
     this.world?.goTo(id);
