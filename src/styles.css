@@ -48,19 +48,25 @@ kbd {
 }
 
 .app {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
+  position: relative;
   height: 100dvh;
   overflow: hidden;
-  transition: grid-template-columns 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.app.shop-closed {
-  grid-template-columns: minmax(0, 1fr) 0px;
+/* the 3d view always fills the window; the shop slides in over the top of it, so the WebGL
+   canvas never has to resize (resizing it mid-animation is what made the screen flash black) */
+.app .stage {
+  position: absolute;
+  inset: 0;
 }
-/* the shop slides in from the edge instead of popping */
 .shop {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
   width: 380px;
   translate: 0 0;
+  box-shadow: -8px 0 24px rgba(27, 27, 47, 0.35);
   transition:
     translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
     opacity 0.25s;
@@ -1193,18 +1199,14 @@ small {
 /* ------------------------------------------------------------ small screens: stage on top, shop below */
 
 @media (max-width: 900px) {
-  .app {
-    grid-template-columns: 1fr;
-    grid-template-rows: 56dvh minmax(0, 1fr);
-  }
-  .app.shop-closed {
-    grid-template-rows: 1fr 0px;
-  }
-  .app {
-    transition: grid-template-rows 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
+  /* on phones the shop is a bottom sheet over the lower half of the view */
   .shop {
+    top: auto;
+    left: 0;
+    right: 0;
     width: auto;
+    height: 56dvh;
+    box-shadow: 0 -8px 24px rgba(27, 27, 47, 0.35);
   }
   .app.shop-closed .shop {
     translate: 0 100%;

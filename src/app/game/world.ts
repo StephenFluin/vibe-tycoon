@@ -40,7 +40,7 @@ import {
   testerBot,
 } from './props';
 import { Sfx } from './sfx';
-import { buildVenue, city, ROOM, VenueScene } from './venues';
+import { buildVenue, city, loadingDock, ROOM, VenueScene } from './venues';
 import { Viewmodel } from './viewmodel';
 
 export interface WorldHooks {
@@ -249,12 +249,7 @@ export class World {
       new THREE.MeshStandardMaterial({ color: 0x7bc96f, roughness: 1 }),
     );
     this.ground.rotation.x = -Math.PI / 2;
-    this.dockSlab = new THREE.Group();
-    const slab = box(190, 0.6, 150, mat(0x596072), ROOM.x + 95.6, -0.42, -8);
-    slab.castShadow = false;
-    const stripe = box(190, 0.62, 1.2, mat(0xffd43b), ROOM.x + 95.6, -0.42, 67.4);
-    stripe.castShadow = false;
-    this.dockSlab.add(slab, stripe, stripe.clone().translateZ(-150.8));
+    this.dockSlab = loadingDock();
     this.mountain.group.position.y = -0.14;
     this.scene.add(this.ground, this.city, this.dockSlab, this.mountain.group);
     for (const pile of Object.values(this.piles)) this.scene.add(pile.group);

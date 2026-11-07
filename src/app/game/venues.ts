@@ -1278,7 +1278,7 @@ export function city(): THREE.Group {
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     // keep the loading dock side clear so the app mountain has somewhere to be
-    if (x > 20 && Math.abs(z) < 70 && x < 190) continue;
+    if (x > 10 && x < 190 && z > -80 && z < 60) continue;
     const w = 10 + rnd() * 16;
     const h = 20 + rnd() * rnd() * 190;
     const tex = windows.clone();
@@ -1297,5 +1297,158 @@ export function city(): THREE.Group {
     b.position.set(x, h / 2, z);
     g.add(b);
   }
+  return g;
+}
+
+/**
+ * The loading dock outside the elevated offices: a big concrete deck where shipped apps pile
+ * up, dressed with the things loading docks have so it does not read as a grey void.
+ */
+export function loadingDock(): THREE.Group {
+  const g = new THREE.Group();
+  const W = 160;
+  const D = 110;
+  const cx = ROOM.x + 0.4 + W / 2;
+  const cz = -12;
+  const concrete = surface(
+    canvasTexture(
+      256,
+      (c, s) => {
+        c.fillStyle = '#6b7280';
+        c.fillRect(0, 0, s, s);
+        speckle(c, s, 900, ['#626a78', '#737b89', '#5c6472']);
+        // panel seams
+        c.strokeStyle = '#4b525f';
+        c.lineWidth = 4;
+        c.strokeRect(2, 2, s - 4, s - 4);
+        c.beginPath();
+        c.moveTo(s / 2, 0);
+        c.lineTo(s / 2, s);
+        c.moveTo(0, s / 2);
+        c.lineTo(s, s / 2);
+        c.stroke();
+        // a tyre mark and a puddle
+        c.strokeStyle = 'rgba(30,30,40,0.35)';
+        c.lineWidth = 9;
+        c.beginPath();
+        c.moveTo(20, s);
+        c.quadraticCurveTo(90, 140, 230, 40);
+        c.stroke();
+        c.fillStyle = 'rgba(120,160,200,0.25)';
+        c.beginPath();
+        c.ellipse(180, 190, 40, 18, 0.3, 0, 7);
+        c.fill();
+      },
+      W / 8,
+      D / 8,
+    ),
+  );
+  const deck = box(W, 0.6, D, concrete, cx, -0.42, cz);
+  deck.castShadow = false;
+  g.add(deck);
+  // hazard stripe lip all the way round, and a rail so nobody walks off
+  const lip = mat(0xffd43b);
+  const rail = glow(0xffd43b, 0.3);
+  for (const [x, z, w, d] of [
+    [cx, cz - D / 2, W, 1.2],
+    [cx, cz + D / 2, W, 1.2],
+    [cx + W / 2, cz, 1.2, D],
+  ] as const) {
+    g.add(quiet(box(w, 0.62, d, lip, x, -0.42, z)));
+    g.add(quiet(box(w > d ? w : 0.1, 0.08, w > d ? 0.1 : d, rail, x, 1.0, z)));
+    for (let i = 0; i < (w > d ? w : d) / 8; i++) {
+      g.add(
+        quiet(
+          box(
+            0.1,
+            1.0,
+            0.1,
+            mat(0x343a55),
+            w > d ? x - w / 2 + 4 + i * 8 : x,
+            0.5,
+            w > d ? z : z - d / 2 + 4 + i * 8,
+          ),
+        ),
+      );
+    }
+  }
+  // painted lanes leading out to each heap
+  const paint = mat(0xffe066, { flatShading: false });
+  for (const [x1, z1] of [
+    [23.5, -2],
+    [33, -12],
+    [66, 4],
+    [140, -34],
+  ] as const) {
+    const len = Math.hypot(x1 - (ROOM.x + 1), z1 - 2);
+    const lane = box(len, 0.02, 0.5, paint, (ROOM.x + 1 + x1) / 2, -0.1, (2 + z1) / 2);
+    lane.rotation.y = -Math.atan2(z1 - 2, x1 - (ROOM.x + 1));
+    g.add(quiet(lane));
+  }
+  // container stacks along the back
+  const colors = [0xe03131, 0x1c7ed6, 0x2f9e44, 0xf08c00, 0x7048e8, 0x868e96];
+  let n = 0;
+  for (const [x, z, rows] of [
+    [40, cz - D / 2 + 8, 3],
+    [58, cz - D / 2 + 9, 2],
+    [95, cz - D / 2 + 8, 4],
+    [120, cz + D / 2 - 9, 2],
+    [150, cz + D / 2 - 10, 3],
+  ] as const) {
+    for (let r = 0; r < rows; r++)
+      for (let k = 0; k < 2; k++) {
+        const c = box(
+          12,
+          2.6,
+          2.5,
+          mat(colors[n++ % colors.length], { metalness: 0.3, roughness: 0.6 }),
+          x + (r % 2) * 1.5,
+          1.3 + r * 2.6,
+          z + k * 3,
+        );
+        c.rotation.y = (n % 3) * 0.04;
+        g.add(c);
+      }
+  }
+  // a gantry crane over the containers heap
+  const steel = mat(0xffd43b, { metalness: 0.5, roughness: 0.4 });
+  for (const z of [-14, 22])
+    g.add(box(1.2, 26, 1.2, steel, 66, 13, z), box(1.2, 26, 1.2, steel, 86, 13, z));
+  g.add(
+    box(22, 1.4, 1.4, steel, 76, 26.5, -14),
+    box(22, 1.4, 1.4, steel, 76, 26.5, 22),
+    box(1.4, 1.4, 38, steel, 76, 26.5, 4),
+  );
+  g.add(
+    quiet(cyl(0.05, 0.05, 12, mat(0x1b1b2f), 76, 20, 4, 4)),
+    box(3, 1.2, 3, mat(0x343a55), 76, 14, 4),
+  );
+  // lamp posts along the main lane
+  for (let i = 0; i < 6; i++) {
+    const x = 28 + i * 24;
+    g.add(
+      quiet(cyl(0.18, 0.22, 9, mat(0x495057), x, 4.5, 18, 6)),
+      quiet(box(2.4, 0.3, 0.8, mat(0x495057), x + 1, 9, 18)),
+    );
+    g.add(quiet(box(1.6, 0.12, 0.5, glow(0xfff3bf, 2.5), x + 1.3, 8.8, 18)));
+  }
+  // cones, because someone is always working on something
+  for (let i = 0; i < 7; i++)
+    g.add(quiet(cone(0.35, 0.9, mat(0xff6b35), 22 + i * 1.6, 0.45, 12 + Math.sin(i) * 1.5, 8)));
+  // a forklift that has been "about to move" for years
+  const fork = new THREE.Group();
+  fork.add(
+    box(2.2, 1.2, 1.4, mat(0xffd43b), 0, 0.9, 0),
+    box(1.2, 1.2, 1.2, mat(0x1b1b2f), -0.3, 2.0, 0),
+    box(0.15, 3.2, 1.3, mat(0x343a55), 1.3, 1.7, 0),
+    box(1.4, 0.08, 0.25, mat(0x868e96), 2.0, 0.2, -0.4),
+    box(1.4, 0.08, 0.25, mat(0x868e96), 2.0, 0.2, 0.4),
+  );
+  for (const sx of [-0.7, 0.7])
+    for (const sz of [-0.8, 0.8])
+      fork.add(cyl(0.4, 0.4, 0.3, mat(0x1b1b2f), sx, 0.4, sz, 10).rotateX(Math.PI / 2));
+  fork.position.set(36, 0, 14);
+  fork.rotation.y = 0.7;
+  g.add(fork);
   return g;
 }
