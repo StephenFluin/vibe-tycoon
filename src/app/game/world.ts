@@ -651,13 +651,11 @@ export class World {
   private buildOverlay() {
     const vision = document.createElement('div');
     vision.className = 'vision';
-    const crosshair = document.createElement('div');
-    crosshair.className = 'crosshair';
     this.bodyFrame.className = 'bodycam';
     this.bodyFrame.innerHTML = '<span>BODY CAM</span>';
     this.floaters.className = 'floaters';
     this.curtain.className = 'curtain';
-    this.overlay.append(vision, crosshair, this.bodyFrame, this.floaters, this.curtain);
+    this.overlay.append(vision, this.bodyFrame, this.floaters, this.curtain);
   }
 
   /** Swap the building around the stations (and the light, and the view) for another one. */
@@ -807,7 +805,7 @@ export class World {
       (e) => {
         if (e.button !== 0) return;
         if (this.locked) {
-          // crosshair click: use whatever you are looking at
+          // a click while looking around uses whatever is in the centre of the view
           this.clickAt(0, 0);
           return;
         }

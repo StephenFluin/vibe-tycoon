@@ -231,22 +231,6 @@ body.softlock * {
   text-shadow: 0 0 6px #2f9e44;
 }
 
-.crosshair {
-  display: none;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  margin: -5px;
-  background: #fff;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-}
-.overlay[data-locked='true'] .crosshair {
-  display: block;
-}
-
 .bodycam {
   position: absolute;
   left: 12px;
