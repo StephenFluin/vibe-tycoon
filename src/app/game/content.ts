@@ -22,7 +22,7 @@ export interface StationDef {
 
 /** Stations sit in an arc at the back of the office; the player works from just in front of them. */
 export const STATIONS: StationDef[] = [
-  { id: 'code', label: 'CODE', x: -10, z: -3, spot: 2.6 },
+  { id: 'code', label: 'BUILD', x: -10, z: -3, spot: 2.6 },
   { id: 'test', label: 'TEST', x: -3.5, z: -6, spot: 2.6 },
   { id: 'lab', label: 'TRAIN', x: 3.5, z: -6, spot: 2.3 },
   { id: 'ship', label: 'SHIP', x: 10, z: -3, spot: 3.5 },
@@ -52,7 +52,7 @@ export const PRODUCERS: ProducerDef[] = [
     stage: 'code',
     name: 'Code Monkey 9000',
     emoji: '🤖',
-    desc: 'Writes code while you do literally anything else. Sometimes it is even the right code.',
+    desc: 'Prompts the model while you do literally anything else. Sometimes it even prompts the right thing.',
     baseCost: 25,
     growth: 1.15,
     rate: 1,
@@ -63,7 +63,7 @@ export const PRODUCERS: ProducerDef[] = [
     stage: 'test',
     name: 'QA Gremlin',
     emoji: '👹',
-    desc: 'Clicks every button 400 times and files a ticket about your font choices.',
+    desc: 'Pastes every error message back into the model until it stops yelling. Files a ticket about your font choices.',
     baseCost: 40,
     growth: 1.15,
     rate: 1.5,
@@ -133,7 +133,7 @@ export const LAPTOP_HANDS = 1.25;
 
 // prettier-ignore
 export const LAPTOPS: LaptopDef[] = [
-  { name: 'Hand-Me-Down Laptop', cap: 15, cost: 0, desc: 'Battery lasts 11 minutes. The E key is more of a suggestion.' },
+  { name: 'Hand-Me-Down Laptop', cap: 15, cost: 0, desc: 'Battery lasts 11 minutes. The E key is more of a suggestion. Holds a few prompted apps.' },
   { name: 'Refurbished ThinkBrick', cap: 40, cost: 25, desc: 'Survived three owners and one flood.' },
   { name: 'RGB Gamer Laptop', cap: 100, cost: 150, desc: 'Adds 30 FPS to your spreadsheets.' },
   { name: 'FruitBook Pro Max Ultra', cap: 250, cost: 600, desc: 'Costs more than the garage. Has one port.' },
@@ -148,11 +148,11 @@ export interface LinkDef {
   rate: number;
 }
 
-/** Moves code from CODE to TEST by itself. Tier 0 is you, walking. */
+/** Moves fresh builds from BUILD to TEST by itself. Tier 0 is you, walking. */
 // prettier-ignore
 export const WIFI: LinkDef[] = [
   { name: 'Sneakernet', desc: 'You. Walking. With a laptop.', cost: 0, rate: 0 },
-  { name: '802.11 (1997)', desc: 'Two megabits and a prayer. A trickle of code now finds its own way to TEST.', cost: 500, rate: 5 },
+  { name: '802.11 (1997)', desc: 'Two megabits and a prayer. A trickle of fresh builds now finds its own way to TEST.', cost: 500, rate: 5 },
   { name: '802.11a', desc: '5 GHz, which in 1999 meant "does not go through the drywall".', cost: 1.5e3, rate: 12 },
   { name: '802.11b', desc: 'Technically slower than a, but the router has a cool antenna.', cost: 4e3, rate: 30 },
   { name: '802.11g', desc: 'The one everybody actually had. Password on a sticky note.', cost: 10e3, rate: 75 },
@@ -160,7 +160,7 @@ export const WIFI: LinkDef[] = [
   { name: 'Wi-Fi 5 (802.11ac)', desc: 'Gigabit-ish. The router now looks like a spider.', cost: 150e3, rate: 750 },
   { name: 'Wi-Fi 6 (802.11ax)', desc: 'Built for a stadium full of devices. You have a stadium full of monkeys.', cost: 600e3, rate: 3000 },
   { name: 'Wi-Fi 6E', desc: 'The same thing, but with an E, which costs extra.', cost: 3e6, rate: 9000 },
-  { name: 'Wi-Fi 7 (802.11be)', desc: 'Multi-link operation. The code arrives before it is written.', cost: 30e6, rate: 30e3 },
+  { name: 'Wi-Fi 7 (802.11be)', desc: 'Multi-link operation. The build arrives before it is prompted.', cost: 30e6, rate: 30e3 },
   { name: 'Wi-Fi 8 (802.11bn)', desc: 'Ultra High Reliability. The router has tenure.', cost: 300e6, rate: 120e3 },
   { name: 'Wi-Fi 9 (Entangled)', desc: 'Quantum entangled with the test bench. Bandwidth: yes.', cost: 4e9, rate: Infinity },
 ];
@@ -246,7 +246,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'please', name: 'Saying "Please" in Prompts', emoji: '🙏', cost: 750, fx: { bots: 1.2 },
     desc: 'Manners: surprisingly effective. Also insurance for later.' },
   { id: 'vibe', name: 'Vibe Coding', emoji: '🏄', cost: 8e3, fx: { coder: 1.25 },
-    desc: 'Nobody reads the code anymore. The monkeys type 25% faster.' },
+    desc: 'Nobody reads the code anymore. The monkeys prompt 25% faster.' },
   { id: 'testtests', name: 'Tests That Test the Tests', emoji: '🧪', cost: 10e3, fx: { tester: 1.25 },
     desc: "It's gremlins all the way down." },
   { id: 'friday', name: 'Friday Deploys', emoji: '🎉', cost: 12e3, fx: { drone: 1.25 },
@@ -399,9 +399,9 @@ export const VC_LINES = [
 // prettier-ignore
 export const NEWS: { tier: number; text: string }[] = [
   { tier: 0, text: 'Local developer "pretty sure" this AI thing is a fad.' },
-  { tier: 0, text: 'Tip: stand at a station to work. Mash SPACE (or tap) to work harder.' },
+  { tier: 0, text: 'Tip: stand at a station to work. Mash SPACE (or tap) to prompt harder.' },
   { tier: 0, text: 'Study finds 100% of todo apps contain the todo "finish todo app".' },
-  { tier: 0, text: 'Tip: code it, test it, ship it. In that order. Usually.' },
+  { tier: 0, text: 'Tip: prompt it, test it, ship it. In that order. Usually.' },
   { tier: 0, text: 'Garage startup pivots to AI, then pivots to "AI for garages".' },
   { tier: 1, text: 'Parrot-1 passes the bar exam, immediately asks for a cracker.' },
   { tier: 1, text: 'Tip: stand next to your bots — a brain implant makes them work faster near you.' },
@@ -470,7 +470,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'galaxy', emoji: '🌠', name: 'App Store? App Galaxy.', desc: 'Ship a million apps.', check: (g) => g.apps >= 1e6 },
   { id: 'appocalypse', emoji: '☄️', name: 'Appocalypse', desc: 'Ship a billion apps.', check: (g) => g.apps >= 1e9 },
   { id: 'permin', emoji: '🚀', name: 'Millions Per Minute', desc: 'Reach 1,000,000 apps per minute.', check: (g) => g.appsPerMin >= 1e6 },
-  { id: 'debt', emoji: '🧾', name: 'Technical Debt Collector', desc: 'Pile up 5,000 lines of untested code.', check: (g) => g.stats.maxBacklog >= 5000 },
+  { id: 'debt', emoji: '🧾', name: 'Technical Debt Collector', desc: 'Pile up 5,000 untested vibes.', check: (g) => g.stats.maxBacklog >= 5000 },
   // money
   { id: 'ramen', emoji: '🍜', name: 'Ramen Profitable', desc: 'Earn your first $1,000.', check: (g) => g.lifetime >= 1e3 },
   { id: 'unicorn', emoji: '🦄', name: 'Unicorn', desc: 'Earn $1 billion.', check: (g) => g.lifetime >= 1e9 },
