@@ -92,6 +92,7 @@ const MAX_BOTS_SHOWN = 12;
 const MAX_RACKS_SHOWN = 14;
 const PARTICLES = 240;
 const BOUNDS = { x: 16.4, zMin: -8.8, zMax: 7.2 };
+const YOGA_R = 0.75;
 const MEOWS = ['meow', 'mrrp?', 'prrrt', '…', 'MEOW.', '*judges you*'];
 
 const EYE_HEIGHT = 1.95;
@@ -168,6 +169,11 @@ export class World {
   /** floor ring under the C-grade office's bad light */
   private bulbRing: THREE.Mesh;
   private bulbWalk = false;
+  /** the yoga ball: kick it around by walking into it */
+  private yoga: THREE.Mesh;
+  private yogaVel = new THREE.Vector3();
+  private yogaHop = 0;
+  private playerVel = new THREE.Vector3();
 
   private hemi = new THREE.HemisphereLight(0xffffff, 0xb9a6ff, 1.5);
   private sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
@@ -283,6 +289,14 @@ export class World {
     this.bulbRing.rotation.x = -Math.PI / 2;
     this.bulbRing.position.set(BULB_SPOT.x, 0.02, BULB_SPOT.z);
     this.scene.add(this.bulbRing);
+
+    this.yoga = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(YOGA_R, 2),
+      new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.6, flatShading: true }),
+    );
+    this.yoga.castShadow = true;
+    this.yoga.position.set(13.5, YOGA_R, 2.5);
+    this.scene.add(this.yoga);
 
     this.vcProp = investor();
     this.vcProp.group.visible = false;
@@ -874,13 +888,7 @@ export class World {
     this.piles.outbox.set(g.outbox, dt);
     this.piles.dock.set(g.dock, dt);
     this.mountain.set(g.apps, g.shipAvg, dt);
-    this.laptop.set(
-      g.laptopTier,
-      g.laptop.code,
-      g.laptop.builds,
-      g.laptopCap,
-      !(g.wifi && g.conveyor),
-    );
+    this.laptop.set(g.laptopTier, g.laptop.code, g.laptop.builds, g.laptopCap, g.hauling);
     this.laptop.update(dt, this.pose, this.t);
 
     this.updateStations(dt);
@@ -949,6 +957,7 @@ export class World {
     this.pos.x = clamp(this.pos.x, -BOUNDS.x, BOUNDS.x);
     this.pos.z = clamp(this.pos.z, BOUNDS.zMin, BOUNDS.zMax);
     const moved = before.distanceTo(this.pos);
+    this.playerVel.subVectors(this.pos, before).divideScalar(Math.max(dt, 1e-3));
     g.walked(moved);
     this.bobPhase += moved * 1.9;
     this.walkBlend = damp(this.walkBlend, moving ? 1 : 0, 10, dt);
@@ -1236,6 +1245,8 @@ export class World {
       this.auraRing.rotation.z += dt;
     }
 
+    this.updateYogaBall(dt);
+
     // the cat goes where it pleases
     const cat = this.cat.group.position;
     const dx = this.catTarget.x - cat.x;
@@ -1257,6 +1268,67 @@ export class World {
       this.hudFloater('🐈 ' + MEOWS[Math.floor(Math.random() * MEOWS.length)], 'plain');
     }
     this.cat.update(dt, this.t, this.catHop);
+  }
+
+  /** Very small physics: roll, slow down, bounce off walls and furniture, and get kicked. */
+  private updateYogaBall(dt: number) {
+    const b = this.yoga.position;
+    const v = this.yogaVel;
+    // the player is a cylinder; shove the ball out of it with the player's speed plus a boot
+    const dx = b.x - this.pos.x;
+    const dz = b.z - this.pos.z;
+    const d = Math.hypot(dx, dz);
+    const minD = YOGA_R + PLAYER_RADIUS;
+    if (d < minD && d > 1e-4) {
+      const nx = dx / d;
+      const nz = dz / d;
+      b.x = this.pos.x + nx * minD;
+      b.z = this.pos.z + nz * minD;
+      const shove = Math.max(3, this.playerVel.length() * 1.6);
+      v.x = nx * shove;
+      v.z = nz * shove;
+      this.yogaHop = Math.min(1, shove / 10);
+      this.game.kickBall();
+      this.sfx.thunk(false);
+    }
+    v.multiplyScalar(Math.exp(-0.7 * dt));
+    b.x += v.x * dt;
+    b.z += v.z * dt;
+    // walls
+    if (b.x < -ROOM.x + YOGA_R || b.x > ROOM.x - YOGA_R) {
+      b.x = clamp(b.x, -ROOM.x + YOGA_R, ROOM.x - YOGA_R);
+      v.x *= -0.75;
+    }
+    if (b.z < ROOM.zBack + YOGA_R || b.z > ROOM.zFront - YOGA_R) {
+      b.z = clamp(b.z, ROOM.zBack + YOGA_R, ROOM.zFront - YOGA_R);
+      v.z *= -0.75;
+    }
+    // furniture
+    for (const c of this.colliders) {
+      const r = YOGA_R;
+      if (b.x <= c.minX - r || b.x >= c.maxX + r || b.z <= c.minZ - r || b.z >= c.maxZ + r)
+        continue;
+      const left = b.x - (c.minX - r);
+      const right = c.maxX + r - b.x;
+      const back = b.z - (c.minZ - r);
+      const front = c.maxZ + r - b.z;
+      const min = Math.min(left, right, back, front);
+      if (min === left || min === right) {
+        b.x = min === left ? c.minX - r : c.maxX + r;
+        v.x *= -0.7;
+      } else {
+        b.z = min === back ? c.minZ - r : c.maxZ + r;
+        v.z *= -0.7;
+      }
+    }
+    // roll in the direction of travel, and hop a little when booted
+    const speed = Math.hypot(v.x, v.z);
+    if (speed > 0.01) {
+      const axis = new THREE.Vector3(v.z, 0, -v.x).normalize();
+      this.yoga.rotateOnWorldAxis(axis, (speed * dt) / YOGA_R);
+    }
+    this.yogaHop = damp(this.yogaHop, 0, 2.5, dt);
+    b.y = YOGA_R + Math.abs(Math.sin(this.t * 9)) * this.yogaHop * 0.6;
   }
 
   private updateSky(dt: number) {

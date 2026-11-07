@@ -521,6 +521,19 @@ kbd {
 .pipe .arrow {
   font-size: 20px;
 }
+.pipe {
+  cursor: help;
+}
+.pipe .link {
+  font-size: 10px;
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+}
+.pipe.jam .arrow,
+.pipe.jam .buf {
+  color: var(--red);
+  animation: throb 0.6s infinite;
+}
 .pipe .buf {
   font-size: 13px;
   font-variant-numeric: tabular-nums;

@@ -1,6 +1,7 @@
 import {
   ACHIEVEMENTS,
   AURA_PER_BRAIN,
+  BELTS,
   BULB_BONUS,
   BULB_FIX_SECONDS,
   BULB_LIFE,
@@ -25,6 +26,7 @@ import {
   UpgradeDef,
   VENUES,
   VENUE_SPEED,
+  WIFI,
   VC_LINES,
 } from './content';
 
@@ -77,6 +79,7 @@ export interface Stats {
   maxBacklog: number;
   carried: number;
   bulbs: number;
+  kicks: number;
 }
 const TAP_BANK_MAX = 1;
 /** Being at the lab trains this many times faster than leaving it alone. */
@@ -89,9 +92,9 @@ export const SAVE_KEY = 'vibe-tycoon-save-v1';
  * The pipeline is code → test → ship; each stage has bots plus (maybe) the player's own hands.
  *
  * Work sits in physical piles: `desk` (code written at CODE), `inbox` (code waiting at TEST),
- * `outbox` (tested builds at TEST) and `dock` (builds waiting at SHIP). Until the Wi-Fi and
- * conveyor upgrades are bought, the only thing that moves work between stations is the
- * player's laptop.
+ * `outbox` (tested builds at TEST) and `dock` (builds waiting at SHIP). Wi-Fi and conveyor
+ * tiers move a limited number of apps per second between them; anything beyond that only
+ * moves when the player carries it on their laptop.
  */
 export class Game {
   cash = 0;
@@ -102,6 +105,9 @@ export class Game {
   dock = 0;
   laptop = { code: 0, builds: 0 };
   laptopTier = 0;
+  /** index into WIFI / BELTS: how much moves itself */
+  wifiTier = 0;
+  beltTier = 0;
   venue = 0;
   apps = 0;
   time = 0;
@@ -136,6 +142,7 @@ export class Game {
     maxBacklog: 0,
     carried: 0,
     bulbs: 0,
+    kicks: 0,
   };
   achieved = new Set<string>();
   /** seconds of caffeine rush left */
@@ -150,6 +157,8 @@ export class Game {
 
   /** capacity of each stage in units/sec, including the player's hands */
   rates: Record<Stage, number> = { code: 0, test: 0, ship: 0 };
+  /** smoothed apps per second actually moving over the Wi-Fi and the conveyor */
+  linkFlow = { wifi: 0, belt: 0 };
   /** smoothed actual throughput of each stage (fast: drives the animations) */
   flow: Record<Stage, number> = { code: 0, test: 0, ship: 0 };
   /** apps shipped per second, averaged over a few seconds so manual bursts do not spike it */
@@ -189,11 +198,34 @@ export class Game {
   get builds() {
     return this.outbox + this.dock + this.laptop.builds;
   }
-  get wifi() {
-    return this.owned.has('wifi');
+  get wifiRate() {
+    return WIFI[this.wifiTier].rate;
   }
-  get conveyor() {
-    return this.owned.has('conveyor');
+  get beltRate() {
+    return BELTS[this.beltTier].rate;
+  }
+  get wifiUnlimited() {
+    return !isFinite(this.wifiRate);
+  }
+  get beltUnlimited() {
+    return !isFinite(this.beltRate);
+  }
+  /** true while your laptop still has a job: something somewhere only moves when carried */
+  get hauling() {
+    return !(this.wifiUnlimited && this.beltUnlimited);
+  }
+  get nextWifi() {
+    return WIFI[this.wifiTier + 1] ?? null;
+  }
+  get nextBelt() {
+    return BELTS[this.beltTier + 1] ?? null;
+  }
+  /** code is arriving at the desk faster than the Wi-Fi can move it */
+  get wifiJam() {
+    return this.wifiTier > 0 && !this.wifiUnlimited && this.desk > Math.max(8, this.wifiRate * 3);
+  }
+  get beltJam() {
+    return this.beltTier > 0 && !this.beltUnlimited && this.outbox > Math.max(8, this.beltRate * 3);
   }
   get laptopCap() {
     return LAPTOPS[this.laptopTier].cap;
@@ -316,12 +348,12 @@ export class Game {
     };
     for (const s of STAGES) this.rates[s] = bot[s] + manual(s);
 
-    this.moveWork();
+    this.moveWork(dt);
 
     // code: bots pile it on the desk; your own typing goes onto your laptop until it is full
     const botCode = bot.code * dt;
     const myCode = manual('code') * work;
-    const onLaptop = this.wifi ? 0 : Math.min(myCode, this.laptopCap - this.laptopLoad);
+    const onLaptop = this.wifiUnlimited ? 0 : Math.min(myCode, this.laptopCap - this.laptopLoad);
     this.laptop.code += onLaptop;
     this.desk += botCode + myCode - onLaptop;
     const coded = botCode + myCode;
@@ -360,28 +392,39 @@ export class Game {
    * Moves work between piles: over the network if it has been bought, and on and off the
    * player's laptop whenever they are standing at a station.
    */
-  private moveWork() {
+  private moveWork(dt: number) {
     const lap = this.laptop;
-    if (this.wifi) {
-      this.inbox += this.desk + lap.code;
-      this.desk = lap.code = 0;
+    // the network moves what it can; an unlimited link also syncs whatever is on the laptop
+    const overWifi = Math.min(this.desk, this.wifiRate * dt);
+    this.desk -= overWifi;
+    this.inbox += overWifi;
+    if (this.wifiUnlimited) {
+      this.inbox += lap.code;
+      lap.code = 0;
     }
-    if (this.conveyor) {
-      this.dock += this.outbox + lap.builds;
-      this.outbox = lap.builds = 0;
+    const overBelt = Math.min(this.outbox, this.beltRate * dt);
+    this.outbox -= overBelt;
+    this.dock += overBelt;
+    if (this.beltUnlimited) {
+      this.dock += lap.builds;
+      lap.builds = 0;
     }
+    const k = 1 - Math.exp(-dt / 1.5);
+    this.linkFlow.wifi += (overWifi / dt - this.linkFlow.wifi) * k;
+    this.linkFlow.belt += (overBelt / dt - this.linkFlow.belt) * k;
+
     let picked = 0;
     let dropped = 0;
-    if (this.station === 'code' && !this.wifi) {
-      picked = Math.min(this.desk, this.laptopCap - this.laptopLoad);
+    if (this.station === 'code' && !this.wifiUnlimited) {
+      picked = Math.max(0, Math.min(this.desk, this.laptopCap - this.laptopLoad));
       this.desk -= picked;
       lap.code += picked;
     } else if (this.station === 'test') {
       dropped = lap.code;
       this.inbox += lap.code;
       lap.code = 0;
-      if (!this.conveyor) {
-        picked = Math.min(this.outbox, this.laptopCap - this.laptopLoad);
+      if (!this.beltUnlimited) {
+        picked = Math.max(0, Math.min(this.outbox, this.laptopCap - this.laptopLoad));
         this.outbox -= picked;
         lap.builds += picked;
       }
@@ -503,6 +546,10 @@ export class Game {
     return true;
   }
 
+  kickBall() {
+    this.stats.kicks++;
+  }
+
   boopCat() {
     this.stats.boops++;
   }
@@ -551,13 +598,6 @@ export class Game {
   upgradeVisible(u: UpgradeDef) {
     if (this.owned.has(u.id)) return false;
     if ((u.tier ?? 0) > this.tier) return false;
-    // the two upgrades that end the hauling show up as soon as there is anything to haul for
-    if (u.id === 'wifi' || u.id === 'conveyor') {
-      return (
-        this.counts.coder + this.counts.tester + this.counts.drone > 0 ||
-        this.lifetime >= u.cost * 0.1
-      );
-    }
     return this.lifetime >= u.cost * 0.25;
   }
 
@@ -583,6 +623,24 @@ export class Game {
     if (!next || this.training !== null || next.cost > this.cash) return false;
     this.cash -= next.cost;
     this.training = 0;
+    this.events.push({ kind: 'buy' });
+    return true;
+  }
+
+  buyWifi(): boolean {
+    const next = this.nextWifi;
+    if (!next || next.cost > this.cash) return false;
+    this.cash -= next.cost;
+    this.wifiTier++;
+    this.events.push({ kind: 'buy' });
+    return true;
+  }
+
+  buyBelt(): boolean {
+    const next = this.nextBelt;
+    if (!next || next.cost > this.cash) return false;
+    this.cash -= next.cost;
+    this.beltTier++;
     this.events.push({ kind: 'buy' });
     return true;
   }
@@ -627,6 +685,8 @@ export class Game {
       lifetime: this.lifetime,
       piles: [this.desk, this.inbox, this.outbox, this.dock, this.laptop.code, this.laptop.builds],
       laptopTier: this.laptopTier,
+      wifiTier: this.wifiTier,
+      beltTier: this.beltTier,
       venue: this.venue,
       bulbLife: this.bulbLife,
       apps: this.apps,
@@ -657,6 +717,11 @@ export class Game {
         0, 1, 2, 3, 4, 5,
       ].map((i) => Number(piles[i]) || 0);
       this.laptopTier = Math.min(d.laptopTier ?? 0, LAPTOPS.length - 1);
+      this.wifiTier = Math.min(d.wifiTier ?? 0, WIFI.length - 1);
+      this.beltTier = Math.min(d.beltTier ?? 0, BELTS.length - 1);
+      // older saves had one-shot Wi-Fi / conveyor upgrades: honour them as the top tier
+      if (this.owned.delete('wifi')) this.wifiTier = WIFI.length - 1;
+      if (this.owned.delete('conveyor')) this.beltTier = BELTS.length - 1;
       this.venue = Math.min(d.venue ?? 0, VENUES.length - 1);
       this.bulbLife = d.bulbLife ?? 0;
       this.apps = d.apps;

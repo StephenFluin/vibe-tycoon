@@ -14,6 +14,7 @@ import {
   NEWS,
   PRODUCERS,
   ProducerId,
+  BELTS,
   LAPTOPS,
   STATIONS,
   Stage,
@@ -22,6 +23,7 @@ import {
   UPGRADES,
   UpgradeDef,
   VENUES,
+  WIFI,
 } from './game/content';
 import { fmt, fmtTime } from './game/format';
 import { Game, GameEvent, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
@@ -137,12 +139,14 @@ const MAX_AWAY_SECONDS = 3600;
             @if (!$last) {
               <span
                 class="pipe"
-                [title]="
-                  s.id === 'code' ? 'code waiting to be moved' : 'builds waiting to be moved'
-                "
+                [class.jam]="s.id === 'code' ? game.wifiJam : game.beltJam"
+                [title]="linkTitle(s.id)"
               >
                 <span class="arrow">{{ carrier(s.id) }}</span>
                 <span class="buf">{{ fmt(s.id === 'code' ? game.desk : game.outbox) }}</span>
+                @if ((s.id === 'code' ? game.wifiTier : game.beltTier) > 0) {
+                  <span class="link">{{ linkRate(s.id) }}</span>
+                }
               </span>
             }
           }
@@ -205,7 +209,7 @@ const MAX_AWAY_SECONDS = 3600;
         </div>
 
         <div class="action">
-          @if (!(game.wifi && game.conveyor)) {
+          @if (game.hauling) {
             <div class="laptop" [class.full]="game.laptopLoad >= game.laptopCap * 0.999">
               <b>💻 {{ fmt(floor(game.laptopLoad)) }}/{{ fmt(game.laptopCap) }}</b>
               <span class="bar">
@@ -256,6 +260,51 @@ const MAX_AWAY_SECONDS = 3600;
             </button>
           } @else {
             <div class="card"><small>The best laptop money can buy. It is mostly fans.</small></div>
+          }
+        </section>
+
+        <section>
+          <h2>📶 Network <small>moves work between stations by itself</small></h2>
+          @if (game.nextWifi; as w) {
+            <button
+              class="item rules"
+              [class.afford]="game.cash >= w.cost"
+              [disabled]="game.cash < w.cost"
+              (click)="buy(game.buyWifi())"
+            >
+              <span class="emoji">📶</span>
+              <span class="body">
+                <b>{{ w.name }}</b>
+                <small>{{ w.desc }}</small>
+                <small class="fx"
+                  >CODE ➜ TEST: {{ linkText(w.rate) }} (now {{ linkText(game.wifiRate) }})</small
+                >
+              </span>
+              <span class="cost">\${{ fmt(w.cost) }}</span>
+            </button>
+          }
+          @if (game.nextBelt; as b) {
+            <button
+              class="item rules"
+              [class.afford]="game.cash >= b.cost"
+              [disabled]="game.cash < b.cost"
+              (click)="buy(game.buyBelt())"
+            >
+              <span class="emoji">🛤️</span>
+              <span class="body">
+                <b>{{ b.name }}</b>
+                <small>{{ b.desc }}</small>
+                <small class="fx"
+                  >TEST ➜ SHIP: {{ linkText(b.rate) }} (now {{ linkText(game.beltRate) }})</small
+                >
+              </span>
+              <span class="cost">\${{ fmt(b.cost) }}</span>
+            </button>
+          }
+          @if (!game.hauling) {
+            <div class="card">
+              <small>Everything moves itself. Your laptop is now a very expensive tray.</small>
+            </div>
           }
         </section>
 
@@ -553,6 +602,8 @@ export class App implements OnDestroy {
   protected readonly producers = PRODUCERS;
   protected readonly implants = IMPLANTS;
   protected readonly laptops = LAPTOPS;
+  protected readonly wifi = WIFI;
+  protected readonly belts = BELTS;
   protected readonly venues = VENUES;
   protected readonly achievements = ACHIEVEMENTS;
   protected readonly qtys: Qty[] = [1, 10, 'max'];
@@ -600,6 +651,8 @@ export class App implements OnDestroy {
     );
     if (away > 5) this.world.fastForward(away);
     this.world.start();
+    // handy from the devtools console: vibe.game.cash = 1e9, etc.
+    (window as unknown as { vibe: unknown }).vibe = { game: this.game, world: this.world };
 
     this.timers.push(setInterval(this.save, 10_000));
     this.timers.push(setInterval(() => this.nextNews(), 9_000));
@@ -700,7 +753,35 @@ export class App implements OnDestroy {
 
   /** What moves work onward from a station: your legs, until you buy something better. */
   protected carrier(stage: Stage): string {
-    return stage === 'code' ? (this.game.wifi ? '📶' : '🚶') : this.game.conveyor ? '🛤️' : '🚶';
+    return stage === 'code'
+      ? this.game.wifiTier > 0
+        ? '📶'
+        : '🚶'
+      : this.game.beltTier > 0
+        ? '🛤️'
+        : '🚶';
+  }
+
+  protected linkRate(stage: Stage): string {
+    return this.linkText(stage === 'code' ? this.game.wifiRate : this.game.beltRate);
+  }
+
+  protected linkText(rate: number): string {
+    return isFinite(rate) ? `${fmt(rate)}/s` : 'everything, instantly';
+  }
+
+  /** Hover text for the arrows between stations: what is doing the moving, and how fast. */
+  protected linkTitle(stage: Stage): string {
+    const g = this.game;
+    const code = stage === 'code';
+    const tier = code ? g.wifiTier : g.beltTier;
+    const link = code ? WIFI[tier] : BELTS[tier];
+    const flow = code ? g.linkFlow.wifi : g.linkFlow.belt;
+    const waiting = code ? g.desk : g.outbox;
+    const what = code ? 'code' : 'builds';
+    if (tier === 0)
+      return `${link.name}: ${what} only moves when you carry it. ${fmt(waiting)} waiting.`;
+    return `${link.name}: up to ${this.linkText(link.rate)}, moving ${fmt(flow)}/s right now. ${fmt(waiting)} ${what} waiting.`;
   }
 
   protected firstLocked(): ProducerId | undefined {
@@ -740,18 +821,18 @@ export class App implements OnDestroy {
         ? '🧠 Nothing is training. Buy the next model in the shop first.'
         : '🧠 It knows you are standing here.';
     }
-    // until the network is bought, tell the player what their laptop is for
-    if (!(g.wifi && g.conveyor)) {
+    // while the network cannot move everything, tell the player what their laptop is for
+    if (g.hauling) {
       const lap = g.laptop;
       const full = g.laptopLoad >= g.laptopCap * 0.999;
       const load = `${fmt(Math.floor(g.laptopLoad))}/${fmt(g.laptopCap)}`;
-      if (g.station === 'code' && !g.wifi) {
+      if (g.station === 'code' && !g.wifiUnlimited) {
         return full
           ? '💻 Laptop full! Carry it to TEST (press 2).'
           : `⌨️ Coding onto your laptop… ${load}. Mash SPACE to type faster.`;
       }
       if (g.station === 'test') {
-        if (full && lap.builds >= 1 && !g.conveyor)
+        if (full && lap.builds >= 1 && !g.beltUnlimited)
           return '💻 Laptop full of tested builds! Carry them to SHIP (press 4).';
         if (g.inbox > 0.5 && g.counts.tester === 0)
           return '🧪 Testing… mash SPACE! Tested builds hop back onto your laptop.';
@@ -759,7 +840,7 @@ export class App implements OnDestroy {
           // builds load the instant they exist; the wait is the gremlins still testing
           return `🧪 Gremlins are still testing ${fmt(Math.floor(g.inbox))}… each build hops onto your laptop as it finishes. Mash SPACE to help.`;
         }
-        if (lap.builds >= 1 && !g.conveyor)
+        if (lap.builds >= 1 && !g.beltUnlimited)
           return '💻 Tested builds loaded. Carry them to SHIP (press 4).';
       }
       if (g.station === 'ship' && g.dock > 0.5 && g.counts.drone === 0)
@@ -772,17 +853,22 @@ export class App implements OnDestroy {
             ? '👉 Your laptop is full of code. Take it to TEST (press 2).'
             : '👉 You are carrying code. Take it to TEST (press 2), or fill up at CODE first.';
         }
-        if (!g.conveyor && g.outbox >= 1) {
-          return g.outbox > g.laptopCap * 2
-            ? '👉 Builds are piling up at TEST. Carry them, or buy the CI/CD Conveyor so they move themselves.'
+        if (g.beltJam)
+          return `🛤️ The ${this.belts[g.beltTier].name} only moves ${fmt(g.beltRate)}/s and builds are piling up at TEST. Upgrade it in the shop, or carry the overflow.`;
+        if (g.wifiJam)
+          return `📶 ${this.wifi[g.wifiTier].name} only moves ${fmt(g.wifiRate)}/s and code is piling up at CODE. Upgrade it in the shop, or carry the overflow.`;
+        if (!g.beltUnlimited && g.outbox >= 1) {
+          return g.beltTier === 0 && g.outbox > g.laptopCap * 2
+            ? '👉 Builds are piling up at TEST. Carry them, or buy something in the Network section so they move themselves.'
             : '👉 Tested builds are waiting at TEST. Go pick them up (press 2).';
         }
-        if (!g.wifi && g.desk >= 1) return '👉 Code is piling up at CODE. Go pick it up (press 1).';
+        if (!g.wifiUnlimited && g.desk >= 1)
+          return '👉 Code is piling up at CODE. Go pick it up (press 1).';
         if (g.apps < 1)
           return '👉 Step 1: walk up to the CODE desk (press 1, click it, or WASD) and fill your laptop.';
       }
-      if (!g.wifi && g.desk > g.laptopCap * 3)
-        return '📦 Code is piling up faster than you can carry it. Bigger laptop, or buy Office Wi-Fi in the shop so it moves itself.';
+      if (g.wifiTier === 0 && g.desk > g.laptopCap * 3)
+        return '📦 Code is piling up faster than you can carry it. Bigger laptop, or buy Wi-Fi in the Network section so some of it moves itself.';
     }
     if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
     if (this.mouseLook()) return '🖱️ Mouse-look on. Tab opens the shop, Esc frees the cursor.';

@@ -541,10 +541,6 @@ export function clutter(): THREE.Group {
   wb.position.set(-13.5, 0, -9.5);
   wb.rotation.y = 0.5;
   g.add(wb);
-  // beanbag
-  const bean = ball(0.9, mat(0xff8fab), 13.5, 0.45, 2.5, 1);
-  bean.scale.y = 0.6;
-  g.add(bean);
   return g;
 }
 

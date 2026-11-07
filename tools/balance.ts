@@ -10,6 +10,8 @@ import {
   StationId,
   UPGRADES,
   VENUES,
+  WIFI,
+  BELTS,
 } from '../src/app/game/content';
 import { Game } from '../src/app/game/game';
 import { fmt, fmtTime } from '../src/app/game/format';
@@ -67,7 +69,7 @@ function play(style: Style, seed: number, verbose: boolean) {
     const free = g.laptopCap - g.laptopLoad;
     const full = free < g.laptopCap * 0.05;
     if (at === 'code') {
-      if (g.wifi) return g.counts.coder > 0 || dwell > 6 ? 'test' : 'code';
+      if (g.wifiUnlimited) return g.counts.coder > 0 || dwell > 6 ? 'test' : 'code';
       // fill up by hand for a few seconds, but do not stand here all day
       if (full || (g.laptop.code > 0 && dwell > 6)) return 'test';
       return 'code';
@@ -76,14 +78,14 @@ function play(style: Style, seed: number, verbose: boolean) {
       const handTesting = g.counts.tester === 0 && g.inbox > 0.01;
       if (handTesting && !full) return 'test';
       if (g.laptop.builds > 0) return 'ship';
-      if (g.conveyor) return g.wifi ? 'test' : 'code';
+      if (g.beltUnlimited) return g.wifiUnlimited ? 'test' : 'code';
       // nothing tested yet: give the gremlins a moment, otherwise go get more code
       if (g.counts.tester > 0 && g.inbox > 0 && dwell < 2.5) return 'test';
-      return g.wifi ? (dwell < 4 ? 'test' : 'ship') : 'code';
+      return g.wifiUnlimited ? (dwell < 4 ? 'test' : 'ship') : 'code';
     }
     if (at === 'ship') {
       if (g.counts.drone === 0 && g.dock > 0.01) return 'ship';
-      if (g.wifi) return g.counts.coder > 0 ? 'test' : 'code';
+      if (g.wifiUnlimited) return g.counts.coder > 0 ? 'test' : 'code';
       return 'code';
     }
     return 'code';
@@ -92,7 +94,7 @@ function play(style: Style, seed: number, verbose: boolean) {
   const chooseStation = (): StationId => {
     if (style !== 'idle' && g.incident) return g.incident.stage;
     if (style !== 'idle' && g.training !== null) return 'lab';
-    if (!g.wifi || !g.conveyor) return at === 'lab' ? 'code' : courier();
+    if (!g.wifiUnlimited || !g.beltUnlimited) return at === 'lab' ? 'code' : courier();
     const handsMatter = STAGES.some((s) => botCap(s) < g.manualRate * MANUAL_FACTOR[s] * 1.5);
     if (!handsMatter) return worstBotStage();
     // hands-on loop: drain whatever has piled up downstream, otherwise write more code
@@ -109,7 +111,7 @@ function play(style: Style, seed: number, verbose: boolean) {
     for (let guard = 0; guard < 200; guard++) {
       let bought = false;
       // anyone staring at a mountain of code they cannot carry buys the bigger laptop first
-      const swamped = g.desk + g.outbox > g.laptopCap * 2 && !(g.wifi && g.conveyor);
+      const swamped = g.desk + g.outbox > g.laptopCap * 2 && !(g.wifiUnlimited && g.beltUnlimited);
       if (swamped && g.nextLaptop && g.nextLaptop.cost <= g.cash) bought = g.buyLaptop();
       if (bought) continue;
       const ups = UPGRADES.filter((u) => g.upgradeVisible(u) && u.cost <= g.cash).sort(
@@ -120,8 +122,22 @@ function play(style: Style, seed: number, verbose: boolean) {
         bought = g.buyModel();
         if (bought) log.push(`${fmtTime(g.time)} start training ${g.nextModel!.name}`);
       }
+      // the network: upgrade whichever link is jammed, or whichever is cheap
+      if (!bought && g.nextWifi && g.nextWifi.cost <= g.cash) {
+        const jammed = g.wifiTier === 0 ? g.desk > g.laptopCap : g.wifiJam;
+        if (jammed || g.nextWifi.cost < g.cash * 0.15) bought = g.buyWifi();
+      }
+      if (!bought && g.nextBelt && g.nextBelt.cost <= g.cash) {
+        const jammed = g.beltTier === 0 ? g.outbox > g.laptopCap : g.beltJam;
+        if (jammed || g.nextBelt.cost < g.cash * 0.15) bought = g.buyBelt();
+      }
       // a new laptop is only worth it while things still have to be carried
-      if (!bought && g.nextLaptop && g.nextLaptop.cost <= g.cash && !(g.wifi && g.conveyor)) {
+      if (
+        !bought &&
+        g.nextLaptop &&
+        g.nextLaptop.cost <= g.cash &&
+        !(g.wifiUnlimited && g.beltUnlimited)
+      ) {
         bought = g.buyLaptop();
       }
       if (!bought && g.nextVenue && g.nextVenue.cost <= g.cash) {
@@ -168,7 +184,7 @@ function play(style: Style, seed: number, verbose: boolean) {
   };
 
   while (!g.won && g.time < 3 * 3600) {
-    const hauling = !g.wifi || !g.conveyor;
+    const hauling = !g.wifiUnlimited || !g.beltUnlimited;
     // only reconsider after actually standing somewhere for a tick (so laptops get unloaded)
     if (g.time >= nextThink && walking <= 0 && dwell > 0) {
       goTo(chooseStation());
@@ -192,10 +208,10 @@ function play(style: Style, seed: number, verbose: boolean) {
     }
     g.events.length = 0;
     if (g.time >= nextShop) {
-      const had = [g.wifi, g.conveyor];
+      const had = [g.wifiTier, g.beltTier];
       shop();
-      if (g.wifi && !had[0]) log.push(`${fmtTime(g.time)} WIFI`);
-      if (g.conveyor && !had[1]) log.push(`${fmtTime(g.time)} CONVEYOR`);
+      if (g.wifiTier !== had[0]) log.push(`${fmtTime(g.time)} WIFI ${WIFI[g.wifiTier].name}`);
+      if (g.beltTier !== had[1]) log.push(`${fmtTime(g.time)} BELT ${BELTS[g.beltTier].name}`);
       nextShop = g.time + shopEvery;
     }
     if (verbose && g.time >= nextMinute) {
@@ -219,8 +235,6 @@ for (const style of ['active', 'casual', 'idle'] as Style[]) {
   const runs = [1, 2, 3].map((s) => play(style, s, false));
   console.log(
     style.padEnd(7),
-    runs
-      .map((r) => `${r.won ? fmtTime(r.time) : 'DNF'} (${fmt(r.apm)} apps/min)`)
-      .join('   '),
+    runs.map((r) => `${r.won ? fmtTime(r.time) : 'DNF'} (${fmt(r.apm)} apps/min)`).join('   '),
   );
 }
