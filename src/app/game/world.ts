@@ -237,7 +237,7 @@ export class World {
     const sun = this.sun;
     sun.position.set(9, 20, 12);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(4096, 4096);
     Object.assign(sun.shadow.camera, {
       left: -22,
       right: 22,
@@ -248,8 +248,8 @@ export class World {
     });
     sun.shadow.bias = -0.0002;
     sun.shadow.normalBias = 0.02;
-    sun.shadow.radius = 5;
-    sun.shadow.blurSamples = 12;
+    sun.shadow.radius = 2;
+    sun.shadow.blurSamples = 8;
     this.scene.add(this.hemi, sun, sun.target, clutter());
 
     // the world outside the office: ground, a city, and somewhere for shipped apps to pile up

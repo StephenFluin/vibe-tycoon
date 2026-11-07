@@ -252,11 +252,6 @@ function garage(): VenueScene {
           c.moveTo(256, 60);
           c.lineTo(170, 150);
           c.stroke();
-          // the oil stain every garage is legally required to have
-          c.fillStyle = 'rgba(40,36,34,0.55)';
-          c.beginPath();
-          c.ellipse(170, 90, 34, 22, 0.4, 0, 7);
-          c.fill();
         },
         3,
         2,
@@ -572,11 +567,6 @@ function officeC(): VenueScene {
               c.fillRect(x * 64, y * 64, 64, 64);
             }
           speckle(c, s, 700, ['#64717e', '#7f8c98', '#5e6a76']);
-          // coffee, probably
-          c.fillStyle = 'rgba(90,60,30,0.35)';
-          c.beginPath();
-          c.ellipse(40, 88, 18, 12, 0, 0, 7);
-          c.fill();
         },
         9,
         5,
@@ -1434,17 +1424,6 @@ export function loadingDock(style: 'yard' | 'sky' | 'tron'): THREE.Group {
         c.moveTo(0, s / 2);
         c.lineTo(s, s / 2);
         c.stroke();
-        // a tyre mark and a puddle
-        c.strokeStyle = 'rgba(30,30,40,0.35)';
-        c.lineWidth = 9;
-        c.beginPath();
-        c.moveTo(20, s);
-        c.quadraticCurveTo(90, 140, 230, 40);
-        c.stroke();
-        c.fillStyle = 'rgba(120,160,200,0.25)';
-        c.beginPath();
-        c.ellipse(180, 190, 40, 18, 0.3, 0, 7);
-        c.fill();
       },
       W / 8,
       D / 8,
