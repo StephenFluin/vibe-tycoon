@@ -551,6 +551,13 @@ export class Game {
   upgradeVisible(u: UpgradeDef) {
     if (this.owned.has(u.id)) return false;
     if ((u.tier ?? 0) > this.tier) return false;
+    // the two upgrades that end the hauling show up as soon as there is anything to haul for
+    if (u.id === 'wifi' || u.id === 'conveyor') {
+      return (
+        this.counts.coder + this.counts.tester + this.counts.drone > 0 ||
+        this.lifetime >= u.cost * 0.1
+      );
+    }
     return this.lifetime >= u.cost * 0.25;
   }
 
