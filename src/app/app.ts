@@ -403,7 +403,7 @@ const MAX_AWAY_SECONDS = 3600;
           }
         </section>
         <footer>
-          Auto-saves. WASD walk · drag or ←/→ to look · M mouse-look (Esc for the cursor) · 1-4
+          Auto-saves. Click the world to grab the mouse · WASD walk · Esc for the cursor · 1-4
           auto-walk · space to mash.
         </footer>
       </aside>
@@ -427,9 +427,10 @@ const MAX_AWAY_SECONDS = 3600;
               until you are shipping <b>millions of apps per minute</b>.
             </p>
             <p class="keys">
-              <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · drag the view (or <kbd>←</kbd>
-              <kbd>→</kbd>) to look around · <kbd>M</kbd> for mouse-look · <kbd>1</kbd>-<kbd>4</kbd>
-              or click a station to auto-walk there · <kbd>space</kbd> to work harder
+              Click the world to grab the mouse and look around · <kbd>W</kbd><kbd>A</kbd
+              ><kbd>S</kbd><kbd>D</kbd> walk · <kbd>Esc</kbd> frees the cursor for the shop ·
+              <kbd>1</kbd>-<kbd>4</kbd> or click a station to auto-walk there · <kbd>space</kbd> to
+              work harder
             </p>
             <button class="go" (click)="showIntro.set(false)">Let's vibe ➜</button>
           </div>
@@ -729,7 +730,7 @@ export class App implements OnDestroy {
     if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
     if (this.mouseLook())
       return '🖱️ Mouse-look on. Press Esc or Tab to get your cursor back for the shop.';
-    return '🚶 Walk to a station to work there — or stand by your slowest bots to boost them.';
+    return '🖱️ Click the world to look around with the mouse. WASD to walk, 1-4 to auto-walk.';
   }
 
   protected mouseLook(): boolean {

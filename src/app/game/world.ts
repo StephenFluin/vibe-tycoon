@@ -599,7 +599,12 @@ export class World {
           this.clickAt(0, 0);
           return;
         }
-        this.drag = { x: e.clientX, y: e.clientY, moved: 0, touch: e.pointerType === 'touch' };
+        if (e.pointerType === 'mouse') {
+          // a mouse click into the world grabs the mouse: look around, WASD to walk, Esc to let go
+          void this.canvas.requestPointerLock();
+          return;
+        }
+        this.drag = { x: e.clientX, y: e.clientY, moved: 0, touch: true };
         this.canvas.setPointerCapture(e.pointerId);
       },
       this.canvas,
