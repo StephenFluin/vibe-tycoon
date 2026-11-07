@@ -726,8 +726,11 @@ export class World {
     this.walkTo(st.spot.clone(), st);
   }
 
-  /** One mash of the keyboard. */
+  /** One mash of the keyboard. At an idle TRAIN station it kicks off the next training run instead. */
   tap() {
+    if (this.game.station === 'lab' && this.game.training === null && this.game.nextModel) {
+      if (this.game.buyModel()) return;
+    }
     if (this.game.tap()) {
       this.hands.mash();
       this.rig.squash();

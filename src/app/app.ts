@@ -39,14 +39,14 @@ interface Toast {
 type Qty = 1 | 10 | 'max';
 
 const STAGE_UI: { id: Stage; emoji: string; name: string; key: string; out: string }[] = [
-  { id: 'code', emoji: '⌨️', name: 'Code', key: '1', out: 'lines waiting' },
+  { id: 'code', emoji: '✨', name: 'Build', key: '1', out: 'vibes waiting' },
   { id: 'test', emoji: '🧪', name: 'Test', key: '2', out: 'builds waiting' },
   { id: 'ship', emoji: '🚀', name: 'Ship', key: '4', out: '' },
 ];
 
 const WORKING: Record<StationId, string> = {
-  code: '⌨️ Coding!',
-  test: '🧪 Testing!',
+  code: '✨ Prompting!',
+  test: '🧪 Pasting errors back into the model!',
   ship: '🚀 Shipping!',
   lab: '🧠 Babysitting the training run!',
   bulb: '💡 Up the ladder, swapping the tube…',
@@ -295,7 +295,7 @@ const MAX_AWAY_SECONDS = 3600;
                 <b>{{ w.name }}</b>
                 <small>{{ w.desc }}</small>
                 <small class="fx"
-                  >CODE ➜ TEST: {{ linkText(w.rate) }} (now {{ linkText(game.wifiRate) }})</small
+                  >BUILD ➜ TEST: {{ linkText(w.rate) }} (now {{ linkText(game.wifiRate) }})</small
                 >
               </span>
               <span class="cost">\${{ fmt(w.cost) }}</span>
@@ -519,9 +519,14 @@ const MAX_AWAY_SECONDS = 3600;
               chiropractor would describe as "a cry for help".
             </p>
             <ol>
-              <li><b>CODE</b> — walk to the desk and type code onto your laptop.</li>
-              <li><b>TEST</b> — carry the laptop to the bench and test what is on it.</li>
-              <li><b>SHIP</b> — carry the tested builds to the launch pad. Get paid.</li>
+              <li>
+                <b>BUILD</b> — walk to the desk and start prompting. Apps appear on your laptop.
+              </li>
+              <li>
+                <b>TEST</b> — carry the laptop over and paste the error messages back into the model
+                until it stops yelling.
+              </li>
+              <li><b>SHIP</b> — carry whatever survived to the launch pad. Get paid.</li>
             </ol>
             <p>
               Buy a bigger laptop, then bots, then Wi-Fi so nobody has to carry anything. Train
@@ -869,7 +874,7 @@ export class App implements OnDestroy {
     const link = code ? WIFI[tier] : BELTS[tier];
     const flow = code ? g.linkFlow.wifi : g.linkFlow.belt;
     const waiting = code ? g.desk : g.outbox;
-    const what = code ? 'code' : 'builds';
+    const what = code ? 'fresh builds' : 'tested builds';
     if (tier === 0)
       return `${link.name}: ${what} only moves when you carry it. ${fmt(waiting)} waiting.`;
     return `${link.name}: up to ${this.linkText(link.rate)}, moving ${fmt(flow)}/s right now. ${fmt(waiting)} ${what} waiting.`;
@@ -908,9 +913,10 @@ export class App implements OnDestroy {
         ? '💡 Changing the bulb… mash SPACE!'
         : '💡 The light is fine now. Honestly, well done.';
     if (g.station === 'lab' && g.training === null) {
-      return g.nextModel
-        ? '🧠 Nothing is training. Buy the next model in the shop first.'
-        : '🧠 It knows you are standing here.';
+      if (!g.nextModel) return '🧠 It knows you are standing here.';
+      return g.cash >= g.nextModel.cost
+        ? `🧠 Press SPACE to start training ${g.nextModel.name} ($${fmt(g.nextModel.cost)}). Stay here and it trains 3× faster.`
+        : `🧠 This is where models level up. ${g.nextModel.name} costs $${fmt(g.nextModel.cost)}; once it is training, standing here makes it 3× faster.`;
     }
     // while the network cannot move everything, tell the player what their laptop is for
     if (g.hauling) {
@@ -919,14 +925,14 @@ export class App implements OnDestroy {
       const load = `${fmt(Math.floor(g.laptopLoad))}/${fmt(g.laptopCap)}`;
       if (g.station === 'code' && !g.wifiUnlimited) {
         return full
-          ? '💻 Laptop full! Carry it to TEST (press 2).'
-          : `⌨️ Coding onto your laptop… ${load}. Mash SPACE to type faster.`;
+          ? '💻 Laptop full of fresh builds! Carry them to TEST (press 2).'
+          : `✨ Prompting apps onto your laptop… ${load}. Mash SPACE to prompt faster.`;
       }
       if (g.station === 'test') {
         if (full && lap.builds >= 1 && !g.beltUnlimited)
           return '💻 Laptop full of tested builds! Carry them to SHIP (press 4).';
         if (g.inbox > 0.5 && g.counts.tester === 0)
-          return '🧪 Testing… mash SPACE! Tested builds hop back onto your laptop.';
+          return '🧪 Pasting errors back into the model… mash SPACE! Fixed builds hop back onto your laptop.';
         if (g.inbox > 0.5) {
           // builds load the instant they exist; the wait is the gremlins still testing
           return `🧪 Gremlins are still testing ${fmt(Math.floor(g.inbox))}… each build hops onto your laptop as it finishes. Mash SPACE to help.`;
@@ -941,25 +947,25 @@ export class App implements OnDestroy {
           return '👉 You are carrying tested builds. Take them to SHIP (press 4).';
         if (lap.code >= 1) {
           return full
-            ? '👉 Your laptop is full of code. Take it to TEST (press 2).'
-            : '👉 You are carrying code. Take it to TEST (press 2), or fill up at CODE first.';
+            ? '👉 Your laptop is full of fresh builds. Take them to TEST (press 2).'
+            : '👉 You are carrying fresh builds. Take them to TEST (press 2), or fill up at BUILD first.';
         }
         if (g.beltJam)
           return `🛤️ The ${this.belts[g.beltTier].name} only moves ${fmt(g.beltRate)}/s and builds are piling up at TEST. Upgrade it in the shop, or carry the overflow.`;
         if (g.wifiJam)
-          return `📶 ${this.wifi[g.wifiTier].name} only moves ${fmt(g.wifiRate)}/s and code is piling up at CODE. Upgrade it in the shop, or carry the overflow.`;
+          return `📶 ${this.wifi[g.wifiTier].name} only moves ${fmt(g.wifiRate)}/s and fresh builds are piling up at BUILD. Upgrade it in the shop, or carry the overflow.`;
         if (!g.beltUnlimited && g.outbox >= 1) {
           return g.beltTier === 0 && g.outbox > g.laptopCap * 2
             ? '👉 Builds are piling up at TEST. Carry them, or buy something in the Network section so they move themselves.'
             : '👉 Tested builds are waiting at TEST. Go pick them up (press 2).';
         }
         if (!g.wifiUnlimited && g.desk >= 1)
-          return '👉 Code is piling up at CODE. Go pick it up (press 1).';
+          return '👉 Fresh builds are piling up at BUILD. Go pick them up (press 1).';
         if (g.apps < 1)
-          return '👉 Step 1: walk up to the CODE desk (press 1, click it, or WASD) and fill your laptop.';
+          return '👉 Step 1: walk up to the BUILD desk (press 1, click it, or WASD) and start prompting.';
       }
       if (g.wifiTier === 0 && g.desk > g.laptopCap * 3)
-        return '📦 Code is piling up faster than you can carry it. Bigger laptop, or buy Wi-Fi in the Network section so some of it moves itself.';
+        return '📦 Builds are piling up faster than you can carry them. Bigger laptop, or buy Wi-Fi in the Network section so some of them move themselves.';
     }
     if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
     if (this.mouseLook()) return '🖱️ Mouse-look on. Tab opens the shop, Esc frees the cursor.';
