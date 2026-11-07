@@ -51,12 +51,24 @@ kbd {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
   height: 100dvh;
+  overflow: hidden;
+  transition: grid-template-columns 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .app.shop-closed {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 0px;
+}
+/* the shop slides in from the edge instead of popping */
+.shop {
+  width: 380px;
+  translate: 0 0;
+  transition:
+    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.25s;
 }
 .app.shop-closed .shop {
-  display: none;
+  translate: 100% 0;
+  opacity: 0;
+  pointer-events: none;
 }
 .shop-btn {
   position: relative;
@@ -218,50 +230,6 @@ kbd {
 }
 .overlay[data-locked='true'] .crosshair {
   display: block;
-}
-
-.compass {
-  position: absolute;
-  top: 172px;
-  left: 50%;
-  translate: -50% 0;
-  width: min(440px, 62%);
-  height: 36px;
-  background: color-mix(in srgb, var(--ink) 72%, transparent);
-  border: 3px solid var(--ink);
-  border-radius: 99px;
-}
-.compass::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -7px;
-  margin-left: -6px;
-  border: 6px solid transparent;
-  border-top-color: var(--yellow);
-}
-.blip {
-  position: absolute;
-  top: 50%;
-  translate: -50% -50%;
-  font-size: 20px;
-  line-height: 1;
-}
-.blip.small {
-  font-size: 14px;
-}
-.blip.off {
-  opacity: 0.5;
-  scale: 0.75;
-}
-.blip.busy {
-  filter: drop-shadow(0 0 5px #ffa94d) drop-shadow(0 0 2px #ffa94d);
-}
-.blip.alarm {
-  z-index: 1;
-  font-size: 24px;
-  opacity: 1;
-  animation: throb 0.5s ease-in-out infinite;
 }
 
 .bodycam {
@@ -735,6 +703,7 @@ kbd {
 
 /* the ~ console */
 .console {
+  animation: slide-in 0.2s ease-out;
   position: absolute;
   left: 12px;
   right: 12px;
@@ -1229,7 +1198,16 @@ small {
     grid-template-rows: 56dvh minmax(0, 1fr);
   }
   .app.shop-closed {
-    grid-template-rows: 1fr;
+    grid-template-rows: 1fr 0px;
+  }
+  .app {
+    transition: grid-template-rows 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .shop {
+    width: auto;
+  }
+  .app.shop-closed .shop {
+    translate: 0 100%;
   }
   .shop-head .logo {
     display: block;
@@ -1294,10 +1272,6 @@ small {
     top: 132px;
     right: 6px;
     max-width: 62%;
-  }
-  .compass {
-    top: 92px;
-    height: 30px;
   }
   .bodycam {
     display: none;

@@ -691,7 +691,7 @@ export class App implements OnDestroy {
       if (!e.repeat) this.toggleConsole();
       return;
     }
-    if ((e.target as HTMLElement | null)?.tagName === 'INPUT') {
+    if (this.consoleOpen() || (e.target as HTMLElement | null)?.tagName === 'INPUT') {
       if (e.code === 'Escape') this.toggleConsole();
       return;
     }
@@ -925,9 +925,17 @@ export class App implements OnDestroy {
   protected toggleConsole() {
     const open = !this.consoleOpen();
     this.consoleOpen.set(open);
+    if (this.world) this.world.typing = open;
     if (open) {
       this.world?.releaseMouse();
-      setTimeout(() => this.consoleInput()?.nativeElement.focus());
+      // the input only exists after the next render; keep trying briefly until it does
+      let tries = 0;
+      const focus = () => {
+        const el = this.consoleInput()?.nativeElement;
+        if (el) el.focus();
+        else if (tries++ < 10) setTimeout(focus, 16);
+      };
+      setTimeout(focus);
     } else {
       (document.activeElement as HTMLElement | null)?.blur();
     }

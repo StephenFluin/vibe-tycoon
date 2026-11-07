@@ -78,12 +78,6 @@ const SIGN_COLORS: Record<FixedStationId, string> = {
   lab: '#e599f7',
   ship: '#ff8fab',
 };
-const STATION_EMOJI: Record<FixedStationId, string> = {
-  code: '⌨️',
-  test: '🧪',
-  lab: '🧠',
-  ship: '🚀',
-};
 const SKY = [
   0x9ad8ff, 0x9ad8ff, 0xffd6a5, 0xffb4c6, 0xc9a7ff, 0x8a6cf0, 0x3c2a8c, 0x1a1147, 0x090520,
 ];
@@ -103,8 +97,6 @@ const LOCKED_LOOK = 0.0022;
 const MAX_PITCH = 1.25;
 /** horizontal field of view, in degrees */
 const H_FOV = 100;
-/** how much of the compass strip (in radians either side of straight ahead) is "on screen" */
-const COMPASS_SPAN = 1.3;
 
 function wrapAngle(a: number) {
   return Math.atan2(Math.sin(a), Math.cos(a));
@@ -209,10 +201,9 @@ export class World {
 
   // DOM bits the world owns (they need per-frame updates, so Angular stays out of it)
   private floaters = document.createElement('div');
-  private compass = document.createElement('div');
   private bodyFrame = document.createElement('div');
-  private poiEls = new Map<string, HTMLElement>();
-  private poiSeen = new Set<string>();
+  /** while the cheat console has the keyboard, the world ignores it */
+  typing = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -510,19 +501,11 @@ export class World {
     vision.className = 'vision';
     const crosshair = document.createElement('div');
     crosshair.className = 'crosshair';
-    this.compass.className = 'compass';
     this.bodyFrame.className = 'bodycam';
     this.bodyFrame.innerHTML = '<span>BODY CAM</span>';
     this.floaters.className = 'floaters';
     this.curtain.className = 'curtain';
-    this.overlay.append(
-      vision,
-      crosshair,
-      this.compass,
-      this.bodyFrame,
-      this.floaters,
-      this.curtain,
-    );
+    this.overlay.append(vision, crosshair, this.bodyFrame, this.floaters, this.curtain);
   }
 
   /** Swap the building around the stations (and the light, and the view) for another one. */
@@ -606,7 +589,7 @@ export class World {
     ]);
     on('keydown', (e) => {
       // typing into the cheat console is not walking
-      if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
+      if (this.typing || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
       if (moveKeys.has(e.code)) {
         this.keys.add(e.code);
         e.preventDefault();
@@ -921,7 +904,6 @@ export class World {
     this.updateSky(dt);
     this.updateParticles(dt);
     this.updateCamera(dt);
-    this.updateCompass();
 
     this.refreshIn -= dt;
     if (this.refreshIn <= 0) {
@@ -1520,44 +1502,5 @@ export class World {
       cam.fov = damp(cam.fov, fov, 6, dt);
       cam.updateProjectionMatrix();
     }
-  }
-
-  /** Where one thing is relative to where you are looking, as a blip on the compass strip. */
-  private blip(key: string, text: string, x: number, z: number, cls = '') {
-    let el = this.poiEls.get(key);
-    if (!el) {
-      el = document.createElement('span');
-      this.compass.appendChild(el);
-      this.poiEls.set(key, el);
-    }
-    const rel = wrapAngle(Math.atan2(x - this.pos.x, -(z - this.pos.z)) + this.yaw);
-    const n = clamp(rel / COMPASS_SPAN, -1, 1);
-    if (el.textContent !== text) el.textContent = text;
-    const className = 'blip ' + cls + (Math.abs(n) >= 1 ? ' off' : '');
-    if (el.className !== className) el.className = className;
-    el.style.left = 50 + n * 46 + '%';
-    this.poiSeen.add(key);
-  }
-
-  private updateCompass() {
-    const g = this.game;
-    for (const s of this.stations) {
-      const id = s.def.id;
-      const fire = g.incident?.stage === id;
-      const busy = id === 'lab' ? g.training !== null : g.bottleneck === id;
-      this.blip(
-        id,
-        fire ? '🔥' : STATION_EMOJI[id],
-        s.def.x,
-        s.def.z,
-        fire ? 'alarm' : busy ? 'busy' : '',
-      );
-    }
-    if (g.vc) this.blip('vc', '💰', g.vc.x, g.vc.z, 'alarm');
-    if (g.coffeeReady) this.blip('coffee', '☕', COFFEE_SPOT.x, COFFEE_SPOT.z, 'small');
-    if (g.bulbFlickering) this.blip('bulb', '💡', BULB_SPOT.x, BULB_SPOT.z, 'busy');
-    this.blip('cat', '🐈', this.cat.group.position.x, this.cat.group.position.z, 'small');
-    for (const [key, el] of this.poiEls) el.style.display = this.poiSeen.has(key) ? '' : 'none';
-    this.poiSeen.clear();
   }
 }
