@@ -70,3 +70,16 @@ right-click → Open (and for an app packaged on Linux, `xattr -cr "Vibe Tycoon.
 `store/` holds the key art, icons and screenshots for Steam, the App Store and Google Play, named with
 their sizes. They are rendered from the game itself by the scripts described in `store/README.md`, so
 they can be regenerated after visual changes.
+
+### Tauri shell
+
+`src-tauri/` is the same window built with Tauri 2 (OS webview, ~10 MB instead of ~130 MB).
+`npm run desktop:tauri` runs it against the dev server; `npm run dist:tauri` builds installers into
+`src-tauri/target/release/bundle/`. Linux needs the Tauri prerequisites first:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+```
+
+Tauri cannot cross-compile either, so macOS and Windows builds come from the `tauri` job in the
+desktop workflow (or from a Mac / Windows machine running `npm run dist:tauri`).

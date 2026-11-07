@@ -10,7 +10,10 @@
     "desktop": "ng build --base-href ./ && electron .",
     "dist:mac": "ng build --base-href ./ && electron-builder --mac",
     "dist:win": "ng build --base-href ./ && electron-builder --win",
-    "dist:linux": "ng build --base-href ./ && electron-builder --linux"
+    "dist:linux": "ng build --base-href ./ && electron-builder --linux",
+    "tauri": "tauri",
+    "desktop:tauri": "tauri dev",
+    "dist:tauri": "tauri build"
   },
   "private": true,
   "packageManager": "npm@11.19.0",
@@ -30,6 +33,7 @@
     "@angular/build": "^22.2.6",
     "@angular/cli": "^22.2.6",
     "@angular/compiler-cli": "^22.2.0",
+    "@tauri-apps/cli": "^2.12.4",
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0",
     "prettier": "^3.8.1",

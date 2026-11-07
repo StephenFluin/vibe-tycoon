@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Vibe Tycoon",
+  "version": "32.1.9",
+  "identifier": "com.stephenfluin.vibetycoon",
+  "build": {
+    "beforeDevCommand": "npx ng serve --port 4210",
+    "devUrl": "http://localhost:4210",
+    "beforeBuildCommand": "npx ng build --base-href ./",
+    "frontendDist": "../dist/vibe-tycoon/browser"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Vibe Tycoon",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true,
+        "backgroundColor": "#1b1b2f"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Game",
+    "shortDescription": "Prompt, test, ship, repeat.",
+    "longDescription": "A first-person incremental game about the AI era: build apps by prompting, test them by pasting the errors back, ship them, hire bots, train models, and move up from the garage to the Vibe Tower.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}
