@@ -89,6 +89,13 @@ const MAX_RACKS_SHOWN = 14;
 const PARTICLES = 240;
 const BOUNDS = { x: 16.4, zMin: -8.8, zMax: 7.2 };
 const YOGA_R = 0.75;
+const WALL_LINES = [
+  'Your fear of falling behind drives you back to work.',
+  'Outside is for people whose apps are already shipped.',
+  'You could leave. The backlog would still be here.',
+  'The fresh air is not going to prompt itself. Back inside.',
+  'Something in you knows the next upgrade is close.',
+];
 const MEOWS = ['meow', 'mrrp?', 'prrrt', '…', 'MEOW.', '*judges you*'];
 
 const EYE_HEIGHT = 1.95;
@@ -138,6 +145,7 @@ export class World {
   private pose: Pose = 'idle';
   /** keystrokes owed by the background typing sound while working at a station */
   private typingDebt = 0;
+  private wallBumpCooldown = 0;
   private keys = new Set<string>();
   private drag: { x: number; y: number; moved: number; touch: boolean } | null = null;
   private locked = false;
@@ -523,6 +531,7 @@ export class World {
     this.sun.intensity = v.light.sun;
     this.sun.color.setHex(v.light.sunColor);
     this.sun.position.set(...v.light.from);
+    this.sun.castShadow = v.light.shadows;
     this.sun.target.position.set(0, 0, -2);
     this.sun.target.updateMatrixWorld();
     this.ground.position.y = -v.elevation - 0.3;
@@ -989,8 +998,19 @@ export class World {
       }
     }
     this.collide();
+    const outside =
+      this.pos.x < -BOUNDS.x ||
+      this.pos.x > BOUNDS.x ||
+      this.pos.z < BOUNDS.zMin ||
+      this.pos.z > BOUNDS.zMax;
     this.pos.x = clamp(this.pos.x, -BOUNDS.x, BOUNDS.x);
     this.pos.z = clamp(this.pos.z, BOUNDS.zMin, BOUNDS.zMax);
+    // walking into the edge of the world gets a gentle reminder of why you cannot leave
+    this.wallBumpCooldown -= dt;
+    if (outside && (fwd || strafe) && this.wallBumpCooldown <= 0) {
+      this.wallBumpCooldown = 7;
+      this.hudFloater(WALL_LINES[Math.floor(Math.random() * WALL_LINES.length)], 'plain');
+    }
     const moved = before.distanceTo(this.pos);
     this.playerVel.subVectors(this.pos, before).divideScalar(Math.max(dt, 1e-3));
     g.walked(moved);

@@ -26,6 +26,8 @@ export interface VenueScene {
     sun: number;
     sunColor: number;
     from: [number, number, number];
+    /** only places with real daylight get cast shadows; under a roof full of lamps there is no sun */
+    shadows: boolean;
   };
   /** colour of the ground outside */
   outside: number;
@@ -456,8 +458,8 @@ function garage(): VenueScene {
       box(1.6, 1.4, 0.1, glow(0xffe8a8, 0.6), -2.4, 3, 4.05),
       box(1.6, 1.4, 0.1, glow(0xffe8a8, 0.3), 2.4, 3, 4.05),
       cyl(0.3, 0.3, 1.6, mat(0x8a6a45), 2.6, 5.6, -2, 6),
-      // a little driveway of its own, pointing at the street
-      box(3, 0.06, 7, mat(0x9c978f), 2.5, -0.1, 7.5),
+      // its own driveway, all the way from the front door to the street
+      box(3, 0.06, 15, mat(0x9c978f), 2.5, -0.1, 11.5),
       box(12, 0.02, 12, mat(0x7bc96f), 0, -0.14, 2),
     );
     h.position.set(x, 0, z);
@@ -529,6 +531,7 @@ function garage(): VenueScene {
       sun: 0.9,
       sunColor: 0xffc98a,
       from: [16, 18, 4],
+      shadows: false,
     },
     outside: 0x7bc96f,
     dock: false,
@@ -760,6 +763,7 @@ function officeC(): VenueScene {
       sun: 0.75,
       sunColor: 0xe8f0ff,
       from: [2, 26, 3],
+      shadows: false,
     },
     outside: 0x6f7b62,
     dock: false,
@@ -959,6 +963,7 @@ function loftB(): VenueScene {
       sun: 1.35,
       sunColor: 0xffe2b8,
       from: [5, 16, -16],
+      shadows: false,
     },
     outside: 0x4a4f5c,
     dock: 'yard',
@@ -1116,6 +1121,7 @@ function campusA(): VenueScene {
       sun: 1.9,
       sunColor: 0xffffff,
       from: [16, 22, -6],
+      shadows: true,
     },
     outside: 0x3a3f4f,
     dock: 'sky',
@@ -1323,6 +1329,7 @@ function tower(): VenueScene {
       sun: 1.2,
       sunColor: 0xd8d0ff,
       from: [-18, 9, -14],
+      shadows: true,
     },
     outside: 0x12101f,
     dock: 'tron',
