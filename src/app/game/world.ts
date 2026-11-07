@@ -174,6 +174,7 @@ export class World {
   private city = city();
   private ground: THREE.Mesh;
   private dockSlab: THREE.Group;
+  private dockStyle: string = '';
   private curtain = document.createElement('div');
   private piles = {
     desk: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -7.4, -1.6, 'code'),
@@ -249,7 +250,7 @@ export class World {
       new THREE.MeshStandardMaterial({ color: 0x7bc96f, roughness: 1 }),
     );
     this.ground.rotation.x = -Math.PI / 2;
-    this.dockSlab = loadingDock();
+    this.dockSlab = new THREE.Group();
     this.mountain.group.position.y = -0.14;
     this.scene.add(this.ground, this.city, this.dockSlab, this.mountain.group);
     for (const pile of Object.values(this.piles)) this.scene.add(pile.group);
@@ -516,7 +517,13 @@ export class World {
     this.ground.position.y = -v.elevation - 0.3;
     (this.ground.material as THREE.MeshStandardMaterial).color.setHex(v.outside);
     this.city.position.y = -v.elevation - 0.3;
-    this.dockSlab.visible = v.dock;
+    // the deck outside depends on how high up you are
+    if ((v.dock || '') !== this.dockStyle) {
+      this.scene.remove(this.dockSlab);
+      this.dockStyle = v.dock || '';
+      this.dockSlab = v.dock ? loadingDock(v.dock) : new THREE.Group();
+      this.scene.add(this.dockSlab);
+    }
     for (const c of this.clouds) {
       c.position.y = v.clouds[0] + (v.clouds[1] - v.clouds[0]) * (c.userData['height'] as number);
     }

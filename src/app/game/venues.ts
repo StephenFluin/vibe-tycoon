@@ -21,8 +21,8 @@ export interface VenueScene {
   light: { hemi: number; sky: number; ground: number; sun: number; sunColor: number };
   /** colour of the ground outside */
   outside: number;
-  /** elevated venues ship onto a giant loading dock instead of the driveway */
-  dock: boolean;
+  /** elevated venues ship onto a giant deck instead of the driveway: a freight yard, or a sky-deck */
+  dock: false | 'yard' | 'sky' | 'tron';
 }
 
 type Side = 'back' | 'front' | 'left' | 'right';
@@ -420,14 +420,29 @@ function garage(): VenueScene {
   );
   g.add(motes);
 
-  // outside: driveway, mailbox, the neighbours
+  // outside: a driveway down to the street, and a whole cul-de-sac of neighbours
   const out = new THREE.Group();
-  out.add(box(26, 0.1, 13, mat(0x9c978f), ROOM.x + 13.4, -0.2, -2));
+  const STREET_X = 48;
+  const asphalt = mat(0x4a4f58);
+  const curb = mat(0xb8b2a6);
+  // the street runs north-south past the end of the driveway
+  out.add(box(10, 0.12, 320, asphalt, STREET_X, -0.22, 0));
+  for (let z = -156; z < 160; z += 8)
+    out.add(box(0.25, 0.14, 3.5, mat(0xffd43b), STREET_X, -0.2, z));
   out.add(
-    box(0.12, 1.1, 0.12, mat(0x8a6a45), 22, 0.5, 6.5),
-    box(0.6, 0.4, 0.35, mat(0xff4d6d), 22, 1.2, 6.5),
+    box(1.6, 0.16, 320, curb, STREET_X - 5.8, -0.2, 0),
+    box(1.6, 0.16, 320, curb, STREET_X + 5.8, -0.2, 0),
   );
-  const house = (x: number, z: number, c: number, r: number) => {
+  // our driveway: garage door to the street, with the mailbox at the end
+  out.add(
+    box(STREET_X - 6 - ROOM.x, 0.1, 9, mat(0x9c978f), (ROOM.x + STREET_X - 6) / 2, -0.21, -2),
+  );
+  out.add(
+    box(0.12, 1.1, 0.12, mat(0x8a6a45), STREET_X - 7.5, 0.5, 4.2),
+    box(0.7, 0.45, 0.4, mat(0xff4d6d), STREET_X - 7.5, 1.2, 4.2),
+  );
+  out.add(box(2.2, 0.12, 3, mat(0x1b1b2f), STREET_X - 7.5, 0.6, 7.5)); // the recycling bin, forever full
+  const house = (x: number, z: number, c: number, r: number, facing: number) => {
     const h = new THREE.Group();
     const roof = cone(6.2, 3.6, mat(r), 0, 6.6, 0, 4);
     roof.rotation.y = Math.PI / 4;
@@ -436,24 +451,64 @@ function garage(): VenueScene {
       roof,
       box(1.4, 2.6, 0.1, mat(0x8a6a45), 0, 1.2, 4.05),
       box(1.6, 1.4, 0.1, glow(0xffe8a8, 0.6), -2.4, 3, 4.05),
+      box(1.6, 1.4, 0.1, glow(0xffe8a8, 0.3), 2.4, 3, 4.05),
+      cyl(0.3, 0.3, 1.6, mat(0x8a6a45), 2.6, 5.6, -2, 6),
+      // a little driveway of its own, pointing at the street
+      box(3, 0.06, 7, mat(0x9c978f), 2.5, -0.1, 7.5),
+      box(12, 0.02, 12, mat(0x7bc96f), 0, -0.14, 2),
     );
     h.position.set(x, 0, z);
+    h.rotation.y = facing;
     return h;
   };
+  // our side of the street (houses face east, toward it), then the far side (facing west)
+  const palette: [number, number][] = [
+    [0xfff3bf, 0xc0566b],
+    [0xd0ebff, 0x495057],
+    [0xffe3ec, 0x5f3dc4],
+    [0xd3f9d8, 0x8a6a45],
+    [0xffe8cc, 0x2b8a3e],
+    [0xe5dbff, 0x9c4734],
+    [0xfff0f6, 0x343a40],
+    [0xe3fafc, 0xa8503a],
+  ];
+  let k = 0;
+  for (const z of [-36, -62, -88, 30, 56, 82]) {
+    const [c, r] = palette[k++ % palette.length];
+    out.add(house(STREET_X - 20, z, c, r, -Math.PI / 2));
+  }
+  for (const z of [-80, -54, -28, 36, 62, 88]) {
+    const [c, r] = palette[k++ % palette.length];
+    out.add(house(STREET_X + 20, z, c, r, Math.PI / 2));
+  }
+  // the house whose yard the app mountain is slowly taking over
+  out.add(house(STREET_X + 36, 4, 0xfff3bf, 0xc0566b, Math.PI / 2));
+  // street lamps and a parked car
+  for (const z of [-60, -20, 20, 60]) {
+    out.add(
+      cyl(0.12, 0.15, 6, mat(0x495057), STREET_X - 6.6, 3, z, 6),
+      box(1.4, 0.25, 0.5, mat(0x495057), STREET_X - 6, 6.1, z),
+    );
+    out.add(box(0.9, 0.1, 0.4, glow(0xfff3bf, 2), STREET_X - 5.8, 5.95, z));
+  }
   out.add(
-    house(46, 26, 0xfff3bf, 0xc0566b),
-    house(62, -30, 0xd0ebff, 0x495057),
-    house(-40, 30, 0xffe3ec, 0x5f3dc4),
-    house(-44, -34, 0xd3f9d8, 0x8a6a45),
-    house(4, -46, 0xffe8cc, 0x2b8a3e),
+    box(2, 0.9, 4.4, mat(0x1c7ed6), STREET_X + 3.4, 0.55, -14),
+    box(1.8, 0.7, 2.2, mat(0x1b1b2f), STREET_X + 3.4, 1.3, -14.2),
   );
+  for (const z of [-15.4, -12.6])
+    for (const x of [STREET_X + 2.4, STREET_X + 4.4])
+      out.add(cyl(0.38, 0.38, 0.3, mat(0x1b1b2f), x, 0.38, z, 10).rotateZ(Math.PI / 2));
+  out.add(cyl(0.25, 0.3, 0.9, mat(0xff4d6d), STREET_X - 7, 0.45, 16, 8)); // hydrant
   for (const [x, z] of [
     [34, 14],
-    [50, -14],
+    [30, -14],
     [-30, 6],
     [-26, -22],
     [20, -34],
-    [70, 8],
+    [70, -40],
+    [72, 44],
+    [26, 44],
+    [26, -44],
   ]) {
     out.add(cyl(0.4, 0.5, 3, mat(0x8a6a45), x, 1.4, z, 6), cone(3, 6, mat(0x37b24d), x, 5.8, z, 7));
   }
@@ -884,7 +939,7 @@ function loftB(): VenueScene {
     clouds: [40, 80],
     light: { hemi: 0.95, sky: 0xfff0dd, ground: 0x8a6a55, sun: 1.35, sunColor: 0xffe2b8 },
     outside: 0x4a4f5c,
-    dock: true,
+    dock: 'yard',
     update(_dt, t) {
       neonLight.intensity = 16 * (0.85 + Math.sin(t * 3) * 0.15);
       pendants.forEach((p, i) => (p.intensity = 24 * (0.95 + Math.sin(t * 1.3 + i) * 0.05)));
@@ -1033,7 +1088,7 @@ function campusA(): VenueScene {
     clouds: [30, 70],
     light: { hemi: 1.4, sky: 0xffffff, ground: 0xcfd8ff, sun: 1.9, sunColor: 0xffffff },
     outside: 0x3a3f4f,
-    dock: true,
+    dock: 'sky',
     update(dt, t) {
       knot.rotation.y += dt * 0.4;
       rings.forEach((r, i) => (r.position.y = H - 1.6 + Math.sin(t * 0.8 + i * 2) * 0.12));
@@ -1160,11 +1215,6 @@ function tower(): VenueScene {
   globe.add(quiet(orbit));
   globe.position.set(-13, 3, 5);
   g.add(globe, cyl(1, 1.3, 0.5, mat(0x2b2440), -13, 0.25, 5, 12));
-  // helipad markings
-  const pad = sign(['H'], 5, 5, null, '#ffd43b', '900 420px sans-serif');
-  pad.rotation.x = -Math.PI / 2;
-  pad.position.set(9, 0.02, 5.2);
-  g.add(pad);
   // a tasteful infinity pool
   g.add(
     quiet(
@@ -1217,12 +1267,17 @@ function tower(): VenueScene {
     [-150, -90, 16, 18],
   ] as const) {
     out.add(
-      box(w, 120, w, mat(0x2b2f4a, { metalness: 0.5, roughness: 0.4 }), x, top - 60, z),
+      box(w, 120, w, mat(0x0b0d1a, { metalness: 0.6, roughness: 0.3 }), x, top - 60, z),
       box(0.5, 9, 0.5, mat(0xadb5bd), x, top + 4.5, z),
       ball(0.6, glow(0xff4d6d, 3), x, top + 9.3, z, 0),
     );
-    for (let i = 0; i < 16; i++)
-      out.add(box(w + 0.1, 0.5, w + 0.1, glow(0xffe8a8, 0.5), x, top - 3 - i * 6, z));
+    // neon edges and rings: the grid never sleeps
+    const edge = glow(x % 20 ? 0x4dd8ff : 0xff8c42, 2.5);
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1])
+        out.add(box(0.3, 120, 0.3, edge, x + (sx * w) / 2, top - 60, z + (sz * w) / 2));
+    for (let i = 0; i < 8; i++)
+      out.add(box(w + 0.2, 0.35, w + 0.2, glow(0x4dd8ff, 1.4), x, top - 3 - i * 12, z));
   }
   g.add(quiet(out));
 
@@ -1232,7 +1287,7 @@ function tower(): VenueScene {
     clouds: [-34, -8],
     light: { hemi: 1.0, sky: 0xcbd0ff, ground: 0x6a4bd8, sun: 1.2, sunColor: 0xd8d0ff },
     outside: 0x12101f,
-    dock: true,
+    dock: 'tron',
     update(dt, t) {
       beacon.scale.setScalar(Math.sin(t * 2.2) > 0.3 ? 1.25 : 0.6);
       globe.rotation.y += dt * 0.5;
@@ -1304,8 +1359,12 @@ export function city(): THREE.Group {
  * The loading dock outside the elevated offices: a big concrete deck where shipped apps pile
  * up, dressed with the things loading docks have so it does not read as a grey void.
  */
-export function loadingDock(): THREE.Group {
+export function loadingDock(style: 'yard' | 'sky' | 'tron'): THREE.Group {
   const g = new THREE.Group();
+  const tron = style === 'tron';
+  const sky = style === 'sky' || tron;
+  const neon = tron ? 0x4dd8ff : 0xffd43b;
+  const neon2 = tron ? 0xff8c42 : 0xff6ba8;
   const W = 160;
   const D = 110;
   const cx = ROOM.x + 0.4 + W / 2;
@@ -1343,19 +1402,77 @@ export function loadingDock(): THREE.Group {
       D / 8,
     ),
   );
-  const deck = box(W, 0.6, D, concrete, cx, -0.42, cz);
+  const skydeck = surface(
+    canvasTexture(
+      256,
+      (c, s) => {
+        c.fillStyle = '#2f3447';
+        c.fillRect(0, 0, s, s);
+        speckle(c, s, 300, ['#2a2f41', '#363b50']);
+        c.strokeStyle = '#4a5068';
+        c.lineWidth = 3;
+        c.strokeRect(1.5, 1.5, s - 3, s - 3);
+      },
+      W / 10,
+      D / 10,
+    ),
+    { roughness: 0.35, metalness: 0.2 },
+  );
+  // the tower's deck is straight out of the grid: black glass with glowing seams
+  const gridTex = canvasTexture(
+    256,
+    (c, s) => {
+      c.fillStyle = '#000';
+      c.fillRect(0, 0, s, s);
+      c.strokeStyle = '#4dd8ff';
+      c.lineWidth = 4;
+      c.strokeRect(2, 2, s - 4, s - 4);
+      c.strokeStyle = '#1f6f8a';
+      c.lineWidth = 2;
+      for (let i = 1; i < 4; i++) {
+        c.beginPath();
+        c.moveTo((s * i) / 4, 0);
+        c.lineTo((s * i) / 4, s);
+        c.moveTo(0, (s * i) / 4);
+        c.lineTo(s, (s * i) / 4);
+        c.stroke();
+      }
+    },
+    W / 12,
+    D / 12,
+  );
+  const trondeck = new THREE.MeshStandardMaterial({
+    color: 0x0b0d1a,
+    roughness: 0.15,
+    metalness: 0.6,
+    emissive: 0xffffff,
+    emissiveMap: gridTex,
+    emissiveIntensity: 0.9,
+  });
+  const deck = box(W, 0.6, D, tron ? trondeck : sky ? skydeck : concrete, cx, -0.42, cz);
   deck.castShadow = false;
   g.add(deck);
   // hazard stripe lip all the way round, and a rail so nobody walks off
-  const lip = mat(0xffd43b);
-  const rail = glow(0xffd43b, 0.3);
+  const lip = sky ? glow(neon, tron ? 2.2 : 1.2) : mat(0xffd43b);
+  const rail = sky
+    ? new THREE.MeshStandardMaterial({
+        color: 0x9fd8ff,
+        transparent: true,
+        opacity: 0.25,
+        roughness: 0.05,
+        depthWrite: false,
+      })
+    : glow(0xffd43b, 0.3);
   for (const [x, z, w, d] of [
     [cx, cz - D / 2, W, 1.2],
     [cx, cz + D / 2, W, 1.2],
     [cx + W / 2, cz, 1.2, D],
   ] as const) {
     g.add(quiet(box(w, 0.62, d, lip, x, -0.42, z)));
-    g.add(quiet(box(w > d ? w : 0.1, 0.08, w > d ? 0.1 : d, rail, x, 1.0, z)));
+    g.add(
+      quiet(box(w > d ? w : 0.1, sky ? 1.2 : 0.08, w > d ? 0.1 : d, rail, x, sky ? 0.6 : 1.0, z)),
+    );
+    if (sky) continue;
     for (let i = 0; i < (w > d ? w : d) / 8; i++) {
       g.add(
         quiet(
@@ -1385,6 +1502,87 @@ export function loadingDock(): THREE.Group {
     lane.rotation.y = -Math.atan2(z1 - 2, x1 - (ROOM.x + 1));
     g.add(quiet(lane));
   }
+  if (sky) {
+    // a sky-deck: helipads for the drones, runway lights, nothing you would need a forklift for
+    for (const [x, z] of [
+      [40, 24],
+      [100, -40],
+    ] as const) {
+      g.add(quiet(cyl(9, 9, 0.08, mat(0x1b1b2f), x, -0.08, z, 24)));
+      const ring = torus(8.2, 0.25, glow(tron ? neon2 : 0xffd43b, tron ? 2.5 : 1.5), x, -0.04, z);
+      ring.rotation.x = Math.PI / 2;
+      g.add(quiet(ring));
+      const h = sign(['H'], 8, 8, null, tron ? '#ff8c42' : '#ffd43b', '900 420px sans-serif');
+      h.rotation.x = -Math.PI / 2;
+      h.position.set(x, 0.02, z);
+      g.add(h);
+    }
+    for (let i = 0; i < 18; i++) {
+      g.add(quiet(ball(0.25, glow(i % 2 ? neon : neon2, 2.5), 24 + i * 8, 0.1, 12, 0)));
+      g.add(quiet(ball(0.25, glow(i % 2 ? neon : neon2, 2.5), 24 + i * 8, 0.1, -20, 0)));
+    }
+    if (tron) {
+      // light-cycle trails left across the deck by something that is definitely not street legal
+      const trail = (pts: [number, number][], color: number) => {
+        for (let i = 1; i < pts.length; i++) {
+          const [x0, z0] = pts[i - 1];
+          const [x1, z1] = pts[i];
+          const len = Math.hypot(x1 - x0, z1 - z0);
+          const seg = box(len, 0.5, 0.18, glow(color, 3), (x0 + x1) / 2, 0.25, (z0 + z1) / 2);
+          seg.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+          g.add(quiet(seg));
+        }
+      };
+      trail(
+        [
+          [22, 36],
+          [70, 36],
+          [70, -30],
+          [130, -30],
+          [130, 20],
+        ],
+        0x4dd8ff,
+      );
+      trail(
+        [
+          [160, -60],
+          [110, -60],
+          [110, 44],
+          [48, 44],
+          [48, 2],
+        ],
+        0xff8c42,
+      );
+      // and a couple of recognizers hovering over the far edge, keeping an eye on things
+      for (const [x, z, y] of [
+        [120, -40, 22],
+        [60, 50, 28],
+      ] as const) {
+        const r = new THREE.Group();
+        r.add(
+          box(10, 1.2, 1.4, mat(0x0b0d1a), 0, 0, 0),
+          box(1.4, 7, 1.4, mat(0x0b0d1a), -4.3, -3.5, 0),
+          box(1.4, 7, 1.4, mat(0x0b0d1a), 4.3, -3.5, 0),
+        );
+        r.add(
+          quiet(box(10.2, 0.15, 1.5, glow(0x4dd8ff, 3), 0, 0.6, 0)),
+          quiet(box(1.5, 7.2, 0.15, glow(0x4dd8ff, 3), -4.3, -3.5, 0.75)),
+          quiet(box(1.5, 7.2, 0.15, glow(0x4dd8ff, 3), 4.3, -3.5, 0.75)),
+        );
+        r.position.set(x, y, z);
+        r.rotation.y = 0.6;
+        g.add(r);
+      }
+    }
+    // a couple of antennas and an air handler, because every roof has them
+    g.add(
+      box(6, 3, 4, mat(0x495057), 150, 1.5, 30),
+      cyl(0.15, 0.2, 14, mat(0xadb5bd), 160, 7, -50, 6),
+      ball(0.4, glow(0xff4d6d, 3), 160, 14.3, -50, 0),
+    );
+    return g;
+  }
+
   // container stacks along the back
   const colors = [0xe03131, 0x1c7ed6, 0x2f9e44, 0xf08c00, 0x7048e8, 0x868e96];
   let n = 0;

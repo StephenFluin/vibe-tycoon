@@ -341,7 +341,12 @@ const MAX_AWAY_SECONDS = 3600;
               <span class="body">
                 <b>Move to {{ v.name }}</b>
                 <small>{{ v.tagline }}</small>
-                <small class="fx">Room for {{ room(v.botCap) }} of each bot · all bots ×1.15</small>
+                <small class="fx"
+                  >Your bots stay behind. New hires: ×{{ v.botSpeed }} faster, ×{{
+                    v.botCost
+                  }}
+                  pricier · room for {{ room(v.botCap) }} of each</small
+                >
               </span>
               <span class="cost">\${{ fmt(v.cost) }}</span>
             </button>
@@ -727,6 +732,12 @@ export class App implements OnDestroy {
       case 'tier':
         this.toast(`🧠 ${MODELS[e.tier].name} is online! ${MODELS[e.tier].tagline}`, 'big');
         this.nextNews();
+        break;
+      case 'venue':
+        this.toast(
+          `📦 Welcome to ${VENUES[e.level].name}. The old bots stayed behind; bots hired here are ×${VENUES[e.level].botSpeed} faster.`,
+          'big',
+        );
         break;
       case 'achievement': {
         const a = ACHIEVEMENTS.find((x) => x.id === e.id);

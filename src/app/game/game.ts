@@ -27,7 +27,6 @@ import {
   UPGRADES,
   UpgradeDef,
   VENUES,
-  VENUE_SPEED,
   WIFI,
   VC_LINES,
 } from './content';
@@ -296,7 +295,7 @@ export class Game {
       this.mult.bots *
       this.modelSpeed *
       this.rackMult *
-      Math.pow(VENUE_SPEED, this.venue) *
+      VENUES[this.venue].botSpeed *
       (this.venue === 1 && !this.bulbFlickering ? BULB_BONUS : 1)
     );
   }
@@ -567,14 +566,12 @@ export class Game {
       case 'garageband': {
         const to = c === 'garageband' ? 0 : Math.max(0, this.venue - 1);
         if (to === this.venue) return 'you already live in the garage.';
-        this.venue = to;
-        this.events.push({ kind: 'venue', level: to });
+        this.moveIn(to);
         return `downsizing to ${VENUES[to].name}. Bots beyond its capacity are grandfathered in.`;
       }
       case 'movingday':
         if (!this.nextVenue) return 'there is nowhere higher to go.';
-        this.venue++;
-        this.events.push({ kind: 'venue', level: this.venue });
+        this.moveIn(this.venue + 1);
         return `moving to ${VENUES[this.venue].name}, rent-free.`;
       case 'monkeybusiness':
         this.counts.coder += 25;
@@ -633,15 +630,20 @@ export class Game {
   }
 
   /** Cost of the next `n` units (geometric series). */
+  /** Bots cost more in a fancier office (they are also much faster there). Racks do not care. */
+  private baseCost(id: ProducerId) {
+    return PRODUCER_BY_ID[id].baseCost * (id === 'rack' ? 1 : VENUES[this.venue].botCost);
+  }
+
   producerCost(id: ProducerId, n = 1): number {
     const p = PRODUCER_BY_ID[id];
-    const first = p.baseCost * Math.pow(p.growth, this.counts[id]);
+    const first = this.baseCost(id) * Math.pow(p.growth, this.counts[id]);
     return Math.ceil((first * (Math.pow(p.growth, n) - 1)) / (p.growth - 1));
   }
 
   maxAffordable(id: ProducerId): number {
     const p = PRODUCER_BY_ID[id];
-    const first = p.baseCost * Math.pow(p.growth, this.counts[id]);
+    const first = this.baseCost(id) * Math.pow(p.growth, this.counts[id]);
     const n = Math.floor(Math.log((this.cash * (p.growth - 1)) / first + 1) / Math.log(p.growth));
     return Math.max(0, Math.min(n, this.cap(id) - this.counts[id]));
   }
@@ -719,9 +721,18 @@ export class Game {
     const next = this.nextVenue;
     if (!next || next.cost > this.cash) return false;
     this.cash -= next.cost;
-    this.venue++;
-    this.events.push({ kind: 'venue', level: this.venue });
+    this.moveIn(this.venue + 1);
     return true;
+  }
+
+  /**
+   * Moving day. The bots stay behind (they are unionised); the ones you hire at the new place
+   * are far faster, so starting over is the whole point.
+   */
+  private moveIn(level: number) {
+    this.venue = level;
+    this.counts.coder = this.counts.tester = this.counts.drone = 0;
+    this.events.push({ kind: 'venue', level });
   }
 
   nextImplant(track: Track) {
