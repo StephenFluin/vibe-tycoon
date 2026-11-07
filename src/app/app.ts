@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  effect,
   Component,
   ElementRef,
   OnDestroy,
@@ -51,7 +52,7 @@ const WORKING: Record<StationId, string> = {
   code: '✨ Prompting!',
   test: '🧪 Pasting errors back into the model!',
   ship: '🚀 Shipping!',
-  lab: '🧠 Waiting on the training run.',
+  lab: '🧠 The run is training itself; nothing to mash. Judge its answers when it finishes.',
   bulb: '💡 Up the ladder, swapping the tube…',
 };
 
@@ -261,6 +262,15 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               <small>{{ game.model.name }}</small>
               <span>{{ card.answer }}</span>
             </div>
+            @if (game.nextModel; as next) {
+              <button
+                class="train"
+                [disabled]="game.cash < next.cost"
+                (click)="buy(game.buyModel())"
+              >
+                🧠 Train {{ next.name }} — {{ money(next.cost) }}
+              </button>
+            }
             <div class="verdict">
               <button class="thumb bad" (click)="judge(false)">👎 <kbd>A</kbd><kbd>←</kbd></button>
               <span
@@ -898,6 +908,11 @@ export class App implements OnDestroy {
   };
 
   constructor() {
+    // while Settings is open or waiting for a key to bind, WASD and friends must not reach the world
+    effect(() => {
+      const quiet = this.rebinding() !== null || this.showSettings() || this.showTrophies();
+      if (this.world) this.world.suspended = quiet;
+    });
     afterNextRender(() => this.boot());
   }
 
@@ -933,6 +948,8 @@ export class App implements OnDestroy {
       },
     );
     if (away > 5) this.world.fastForward(away);
+    // a save that won while the tab was closing never got its parade
+    if (this.game.won && !this.game.creditsSeen) setTimeout(() => this.startCredits(), 1500);
     this.world.start();
     this.loadSettings();
     this.music.arm();
@@ -964,7 +981,7 @@ export class App implements OnDestroy {
       if (!e.repeat) this.toggleConsole();
       return;
     }
-    if (this.consoleOpen() || (e.target as HTMLElement | null)?.tagName === 'INPUT') {
+    if (this.consoleOpen()) {
       if (e.code === 'Escape') this.toggleConsole();
       // Tab from the console: put the console away and bring up the shop
       if (e.code === b.shop) {
@@ -1163,16 +1180,14 @@ export class App implements OnDestroy {
     if (g.incident && g.station === g.incident.stage) return '🧯 Fixing it… MASH!';
     if (g.card) {
       return g.training !== null
-        ? '🧠 Training…'
+        ? WORKING.lab
         : `🧠 Good answer or bad answer? A/← thumbs down, D/→ thumbs up. Each right call fine-tunes ${g.model.name} by ${(TUNE_STEP * 100).toFixed(2)}%, until you replace it.`;
     }
     if (g.station === 'bulb')
       return g.bulbFlickering
         ? '💡 Changing the bulb… mash SPACE!'
         : '💡 The light is fine now. Honestly, well done.';
-    if (g.station === 'lab' && g.training === null && g.nextModel && g.cash >= g.nextModel.cost) {
-      return `🧠 Press SPACE to start training ${g.nextModel.name} (${money(g.nextModel.cost)}). It trains on its own; judge its answers here afterwards to fine-tune it.`;
-    }
+    if (g.station === 'lab' && g.training !== null) return WORKING.lab;
     // while the network cannot move everything, tell the player what their laptop is for
     if (g.hauling) {
       const lap = g.laptop;
@@ -1282,6 +1297,8 @@ export class App implements OnDestroy {
     this.creditTimer = undefined;
     this.credit.set(null);
     this.world?.stopParade();
+    this.game.creditsSeen = true;
+    this.save();
     this.showWin.set(true);
   }
 

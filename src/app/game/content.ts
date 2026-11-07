@@ -350,7 +350,7 @@ export const IMPLANTS: ImplantTrack[] = [
     ],
   },
   {
-    id: 'brain', title: 'Brain', emoji: '🧠', effect: '+75% bot speed at your station, faster training',
+    id: 'brain', title: 'Brain', emoji: '🧠', effect: '+75% bot speed at your station, sharper judging at TRAIN',
     levels: [
       { name: 'Cranial RAM Stick', cost: 4e3, desc: '16 more gigs. Sticks out a bit. Bots near you work harder.' },
       { name: 'Cortex Coprocessor', cost: 400e3, desc: 'You can now mentally micromanage.' },
@@ -444,7 +444,7 @@ export const BULB_SPOT = { x: 12.2, z: 6.2 };
 /** Seconds of hands-on fiddling to swap the tube. */
 export const BULB_FIX_SECONDS = 4;
 /** How long a fresh tube lasts before it starts flickering again (random, in seconds). */
-export const BULB_LIFE: [number, number] = [180, 600];
+export const BULB_LIFE: [number, number] = [120, 420];
 /** Bots in the C-grade office work this much faster while nobody has a migraine. */
 export const BULB_BONUS = 1.1;
 
@@ -485,7 +485,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'alive', emoji: '⚡', name: "It's Alive!", desc: 'Train your first model.', check: (g) => g.tier >= 1 },
   { id: 'bitter', emoji: '🍋', name: 'The Bitter Lesson', desc: 'Reach model tier 4. More compute fixed it. Again.', check: (g) => g.tier >= 4 },
   { id: 'omni', emoji: '👁️‍🗨️', name: 'Number Go Up', desc: 'Train The Omnimodel.', check: (g) => g.tier >= 8 },
-  { id: 'helicopter', emoji: '🚁', name: 'Helicopter Parent', desc: 'Be at TRAIN judging when a run finishes.', check: (g) => g.stats.babysat >= 1 },
+  { id: 'helicopter', emoji: '🚁', name: 'Helicopter Parent', desc: 'Be standing at TRAIN when a training run finishes.', check: (g) => g.stats.babysat >= 1 },
   { id: 'rlhf', emoji: '👍', name: 'Reward Model', desc: 'Judge 50 of the model\'s answers correctly.', check: (g) => g.stats.judged >= 50 },
   { id: 'streak', emoji: '🔥', name: 'Hot Streak', desc: 'Get 12 judgements right in a row.', secret: true, check: (g) => g.stats.bestStreak >= 12 },
   // body
@@ -517,7 +517,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'kick', emoji: '🏐', name: 'Gym Membership', desc: 'Kick the yoga ball 25 times. Core strength: unchanged.', secret: true, check: (g) => g.stats.kicks >= 25 },
   // facilities
   { id: 'bulb', emoji: '💡', name: 'Facilities Manager', desc: 'Change the flickering tube in the C-grade office.', check: (g) => g.stats.bulbs >= 1 },
-  { id: 'bulbs', emoji: '🪜', name: 'Why Is It Always Me', desc: 'Change that tube five times. Call the landlord.', secret: true, check: (g) => g.stats.bulbs >= 5 },
+  { id: 'bulbs', emoji: '🪜', name: 'Why Is It Always Me', desc: 'Change that tube three times. Call the landlord.', secret: true, check: (g) => g.stats.bulbs >= 3 },
   // the end
   { id: 'logoff', emoji: '🌌', name: 'Log Off', desc: 'Ship The Last App.', check: (g) => g.won },
   { id: 'speedrun', emoji: '⏱️', name: 'Any% Speedrun', desc: 'Ship The Last App in under 25 minutes, without cheating.', secret: true, check: (g) => g.won && g.wonAt < 25 * 60 && !g.cheated },

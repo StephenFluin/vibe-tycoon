@@ -1312,7 +1312,10 @@ small {
     top: auto;
     bottom: 42px;
     left: 6px;
-    scale: 0.82;
+    right: 6px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    scale: 0.78;
     transform-origin: left bottom;
   }
   .chip kbd,
@@ -1349,7 +1352,7 @@ small {
     font-size: 17px;
   }
   .toasts {
-    bottom: 92px;
+    bottom: 150px;
     right: 6px;
     max-width: 60%;
   }
@@ -1514,6 +1517,22 @@ small {
   align-self: flex-start;
   background: #fff;
   border-bottom-left-radius: 4px;
+}
+.judge .train {
+  align-self: center;
+  margin: 2px 0 6px;
+  padding: 6px 14px;
+  font-weight: 900;
+  font-size: 13px;
+  color: var(--ink);
+  background: #e5dbff;
+  border: 3px solid var(--ink);
+  border-radius: 99px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.judge .train:disabled {
+  opacity: 0.55;
+  box-shadow: none;
 }
 .judge .verdict {
   display: flex;

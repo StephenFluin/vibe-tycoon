@@ -1,5 +1,46 @@
 import * as THREE from 'three';
 
+// older Safari and Chrome have no roundRect; the labels and screens draw with it everywhere
+if (
+  typeof CanvasRenderingContext2D !== 'undefined' &&
+  !CanvasRenderingContext2D.prototype.roundRect
+) {
+  CanvasRenderingContext2D.prototype.roundRect = function (
+    this: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    radii: number | DOMPointInit | (number | DOMPointInit)[] = 0,
+  ) {
+    const r = Math.min(
+      typeof radii === 'number' ? radii : Array.isArray(radii) ? Number(radii[0]) || 0 : 0,
+      w / 2,
+      h / 2,
+    );
+    this.moveTo(x + r, y);
+    this.arcTo(x + w, y, x + w, y + h, r);
+    this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r);
+    this.arcTo(x, y, x + w, y, r);
+    this.closePath();
+  };
+}
+
+/** Frees the GPU side of everything under an object that is leaving the scene for good. */
+export function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry) m.geometry.dispose();
+    const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+    for (const mat of mats) {
+      const t = (mat as THREE.MeshStandardMaterial).map;
+      if (t) t.dispose();
+      mat.dispose();
+    }
+  });
+}
+
 /** Chunky flat-shaded material: the whole game is built out of these. */
 export function mat(color: number, extra: THREE.MeshStandardMaterialParameters = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });

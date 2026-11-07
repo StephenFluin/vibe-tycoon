@@ -15,7 +15,20 @@ import {
 } from './content';
 import { fmt, money } from './format';
 import { Game, GameEvent } from './game';
-import { ball, box, clamp, cone, cyl, damp, glow, label, Label, mat, torus } from './helpers';
+import {
+  ball,
+  box,
+  clamp,
+  cone,
+  cyl,
+  damp,
+  disposeTree,
+  glow,
+  label,
+  Label,
+  mat,
+  torus,
+} from './helpers';
 import { LaptopModel } from './laptop';
 import { AppMountain, WorkPile } from './piles';
 import { PlayerRig, Pose } from './player';
@@ -270,6 +283,8 @@ export class World {
   private bodyFrame = document.createElement('div');
   /** while the cheat console has the keyboard, the world ignores it */
   typing = false;
+  /** set by the app while a modal is waiting for a key (rebinding) or is open: no walking behind it */
+  suspended = false;
   /** the end-of-game parade: the camera is ours, the player's is not */
   private parade: {
     scene: THREE.Scene;
@@ -592,10 +607,16 @@ export class World {
   private setVenue(level: number) {
     // a new HQ hires its own staff, in its own colours: forget the old ones
     for (const kind of ['coder', 'tester', 'drone'] as BotKind[]) {
-      for (const slot of this.bots[kind]) this.scene.remove(slot.prop.group);
+      for (const slot of this.bots[kind]) {
+        this.scene.remove(slot.prop.group);
+        disposeTree(slot.prop.group);
+      }
       this.bots[kind] = [];
     }
-    if (this.venue) this.scene.remove(this.venue.group);
+    if (this.venue) {
+      this.scene.remove(this.venue.group);
+      disposeTree(this.venue.group);
+    }
     const v = (this.venue = buildVenue(level));
     this.scene.add(v.group);
     this.colliders = [...this.baseColliders, ...v.colliders];
@@ -614,6 +635,7 @@ export class World {
     // the deck outside depends on how high up you are
     if ((v.dock || '') !== this.dockStyle) {
       this.scene.remove(this.dockSlab);
+      disposeTree(this.dockSlab);
       this.dockStyle = v.dock || '';
       this.dockSlab = v.dock ? loadingDock(v.dock) : new THREE.Group();
       this.scene.add(this.dockSlab);
@@ -675,7 +697,8 @@ export class World {
     };
     on('keydown', (e) => {
       // typing into the cheat console is not walking
-      if (this.typing || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
+      if (this.typing || this.suspended || (e.target as HTMLElement | null)?.tagName === 'INPUT')
+        return;
       const b = this.binds;
       // while an answer is up for judgement, left/right are thumbs down/up, not turning
       if (this.game.card) {
@@ -1008,9 +1031,9 @@ export class World {
     const counts = this.game.counts;
     // every rank marches in a different HQ's colours, so a long line is a rainbow
     const roster: [(p: BotPalette) => Prop, number, number, number][] = [
-      [coderBot, Math.min(counts.coder, 200), 0, 1.28],
-      [testerBot, Math.min(counts.tester, 200), 0, 1.0],
-      [droneBot, Math.min(counts.drone, 200), 3, 0.3],
+      [coderBot, Math.min(counts.coder, 40), 0, 1.28],
+      [testerBot, Math.min(counts.tester, 40), 0, 1.0],
+      [droneBot, Math.min(counts.drone, 40), 3, 0.3],
     ];
     const HATS = [0xff6b6b, 0xffd43b, 0x4dabf7, 0xcc5de8, 0x51cf66];
     let rank = 0;
@@ -1067,6 +1090,10 @@ export class World {
     });
     scene.add(group);
 
+    // the marchers are many and small: the trees and cliff throw the shadows, they do not
+    group.traverse((o) => (o.castShadow = false));
+    // confetti lives wherever the camera is
+    scene.add(this.particles);
     const camera = new THREE.PerspectiveCamera(60, this.camera.aspect, 0.1, 500);
     camera.position.set(0, 2.4, 11);
     camera.lookAt(0, 1.6, -4);
@@ -1093,6 +1120,9 @@ export class World {
   }
 
   stopParade() {
+    if (!this.parade) return;
+    this.scene.add(this.particles);
+    disposeTree(this.parade.scene);
     this.parade = null;
   }
 
@@ -1134,11 +1164,8 @@ export class World {
     }
   }
 
-  /** One mash of the keyboard. At an idle TRAIN station it kicks off the next training run instead. */
+  /** One mash of the keyboard. (Training runs are bought in the shop or the TRAIN panel, never by mashing.) */
   tap() {
-    if (this.game.station === 'lab' && this.game.training === null && this.game.nextModel) {
-      if (this.game.buyModel()) return;
-    }
     if (this.game.tap()) {
       this.hands.mash();
       this.rig.squash();
@@ -1248,7 +1275,7 @@ export class World {
   /** Runs the economy without rendering (background tab, or time away between sessions). */
   fastForward(seconds: number) {
     const before = this.game.cash;
-    for (let left = seconds; left > 0; left -= 0.5) this.game.tick(Math.min(0.5, left));
+    for (let left = seconds; left > 0; left -= 0.5) this.game.tick(Math.min(0.5, left), true);
     for (const e of this.game.events) {
       if (e.kind === 'tier') this.lab.setTier(e.tier);
       if (e.kind === 'venue') this.setVenue(e.level);
@@ -1853,9 +1880,6 @@ export class World {
 
   /** Confetti. */
   private burst(x: number, y: number, z: number, n: number) {
-    if (this.parade && this.particles.parent !== this.parade.scene)
-      this.parade.scene.add(this.particles);
-    else if (!this.parade && this.particles.parent !== this.scene) this.scene.add(this.particles);
     for (let i = 0; i < n; i++) {
       this.spawn(
         x,

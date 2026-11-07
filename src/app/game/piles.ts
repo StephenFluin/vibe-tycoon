@@ -92,13 +92,21 @@ export class WorkPile {
     this.group.position.set(x, 0, z);
   }
 
+  private tagTimer = 0;
+
   set(amount: number, dt: number) {
+    if (!Number.isFinite(amount)) amount = 0;
     // grow the unit quickly, shrink it reluctantly, so the pile does not flicker between scales
     while (amount / this.unit > this.heap.max) this.unit *= 10;
     while (this.unit > 1 && amount / this.unit < this.heap.max / 25) this.unit /= 10;
     this.heap.set(amount < 0.5 ? 0 : Math.ceil(amount / this.unit), dt);
     this.tag.sprite.visible = amount >= 1;
-    if (amount >= 1) this.tag.set(`${fmt(Math.floor(amount))} ${this.name}`);
+    // the number changes every frame while work flows; the canvas only needs to keep up a few times a second
+    this.tagTimer -= dt;
+    if (amount >= 1 && this.tagTimer <= 0) {
+      this.tagTimer = 0.15;
+      this.tag.set(`${fmt(Math.floor(amount))} ${this.name}`);
+    }
   }
 }
 

@@ -52,3 +52,21 @@ npm run balance
 Plays the game headless with three kinds of simulated player (active, casual, idle) and prints how
 long each takes to finish. The active bot shops faster than a person, so aim for it to land around
 27 minutes for a ~30 minute human playthrough.
+
+## Desktop builds
+
+The game is a static site; `desktop/main.js` is a minimal Electron shell around `dist/`.
+
+- `npm run desktop` — build and open it in a window.
+- `npm run dist:mac` / `dist:win` / `dist:linux` — installers in `release/` (unsigned).
+
+A real `.dmg` needs macOS tooling: on Linux `dist:mac` produces the `.zip`s of the app but the DMG
+step fails. Push a `v*` tag and `.github/workflows/desktop.yml` builds the DMG, Windows installer and
+AppImage on GitHub's runners instead. The builds are not code-signed, so on macOS the first launch is
+right-click → Open (and for an app packaged on Linux, `xattr -cr "Vibe Tycoon.app"` first).
+
+## Store assets
+
+`store/` holds the key art, icons and screenshots for Steam, the App Store and Google Play, named with
+their sizes. They are rendered from the game itself by the scripts described in `store/README.md`, so
+they can be regenerated after visual changes.

@@ -135,6 +135,8 @@ export class Game {
   /** set by the ~ console; only the speedrun trophy cares */
   cheated = false;
   won = false;
+  /** the parade has been watched (or skipped) once; it is not replayed on load */
+  creditsSeen = false;
   wonAt = 0;
   /** play time at which the last trophy landed (0 = not yet) */
   allTrophiesAt = 0;
@@ -180,6 +182,8 @@ export class Game {
   rates: Record<Stage, number> = { code: 0, test: 0, ship: 0 };
   /** smoothed apps per second actually moving over the Wi-Fi and the conveyor */
   linkFlow = { wifi: 0, belt: 0 };
+  /** pickups and drop-offs since the last carry note; the note goes out at most twice a second */
+  private carry = { picked: 0, dropped: 0, since: 0 };
   /** smoothed actual throughput of each stage (fast: drives the animations) */
   flow: Record<Stage, number> = { code: 0, test: 0, ship: 0 };
   /** apps shipped per second, averaged over a few seconds so manual bursts do not spike it */
@@ -356,9 +360,14 @@ export class Game {
     return true;
   }
 
-  tick(dt: number) {
+  tick(dt: number, catchingUp = false) {
     // a zero-length tick would divide by zero (and Infinity × 0 is NaN); nothing to do anyway
     if (!(dt > 0)) return;
+    // nobody is there to fix an incident or greet an investor while the tab is away: hold them
+    if (catchingUp) {
+      this.nextIncident = Math.max(this.nextIncident, this.time + dt + 45);
+      this.nextVc = Math.max(this.nextVc, this.time + dt + 30);
+    }
     this.time += dt;
     this.caffeine = Math.max(0, this.caffeine - dt);
     this.bulbLife = Math.max(0, this.bulbLife - dt);
@@ -370,8 +379,10 @@ export class Game {
     let hands =
       this.station && STAGES.includes(this.station as Stage) ? (this.station as Stage) : null;
     this.tickBulb(dt, work);
-    hands = this.tickIncident(dt, work, hands);
-    this.tickVc(dt);
+    if (!catchingUp) {
+      hands = this.tickIncident(dt, work, hands);
+      this.tickVc(dt);
+    }
     this.tickTraining(dt, work);
 
     const manual = (s: Stage) => (hands === s ? this.manualRate * MANUAL_FACTOR[s] : 0);
@@ -468,8 +479,16 @@ export class Game {
       lap.builds = 0;
     }
     this.stats.carried += dropped;
-    if (dropped >= 1) this.events.push({ kind: 'carry', what: 'drop', amount: dropped });
-    else if (picked >= 1) this.events.push({ kind: 'carry', what: 'pickup', amount: picked });
+    // bots can refill the pile as fast as you lift it, so pickups are batched into one note
+    const c = this.carry;
+    c.picked += picked;
+    c.dropped += dropped;
+    c.since += dt;
+    if (c.since >= 0.5 || c.dropped >= 1) {
+      if (c.dropped >= 1) this.events.push({ kind: 'carry', what: 'drop', amount: c.dropped });
+      else if (c.picked >= 1) this.events.push({ kind: 'carry', what: 'pickup', amount: c.picked });
+      c.picked = c.dropped = c.since = 0;
+    }
   }
 
   /** Returns the stage the player's hands are still free for (fixing an incident uses them up). */
@@ -733,11 +752,16 @@ export class Game {
     const p = PRODUCER_BY_ID[id];
     const first = this.baseCost(id) * Math.pow(p.growth, this.counts[id]);
     const n = Math.floor(Math.log((this.cash * (p.growth - 1)) / first + 1) / Math.log(p.growth));
-    return Math.max(0, Math.min(n, this.cap(id) - this.counts[id]));
+    // with the devtools hook cash can be Infinity; a thousand at a time is plenty
+    return Math.max(
+      0,
+      Math.min(Number.isFinite(n) ? n : 1000, 1000, this.cap(id) - this.counts[id]),
+    );
   }
 
   buyProducer(id: ProducerId, n = 1): boolean {
     const cost = this.producerCost(id, n);
+    if (!Number.isFinite(n) || !Number.isFinite(cost)) return false;
     if (n < 1 || cost > this.cash || this.counts[id] + n > this.cap(id)) return false;
     this.cash -= cost;
     this.counts[id] += n;
@@ -859,6 +883,7 @@ export class Game {
       stats: this.stats,
       achieved: [...this.achieved],
       won: this.won,
+      creditsSeen: this.creditsSeen,
       cheated: this.cheated,
       wonAt: this.wonAt,
       allTrophiesAt: this.allTrophiesAt,
@@ -880,29 +905,35 @@ export class Game {
       [this.desk, this.inbox, this.outbox, this.dock, this.laptop.code, this.laptop.builds] = [
         0, 1, 2, 3, 4, 5,
       ].map((i) => Number(piles[i]) || 0);
-      this.laptopTier = Math.min(d.laptopTier ?? 0, LAPTOPS.length - 1);
-      this.wifiTier = Math.min(d.wifiTier ?? 0, WIFI.length - 1);
-      this.beltTier = Math.min(d.beltTier ?? 0, BELTS.length - 1);
-      // older saves had one-shot Wi-Fi / conveyor upgrades: honour them as the top tier
-      if (this.owned.delete('wifi')) this.wifiTier = WIFI.length - 1;
-      if (this.owned.delete('conveyor')) this.beltTier = BELTS.length - 1;
-      this.venue = Math.min(d.venue ?? 0, VENUES.length - 1);
-      this.bulbLife = d.bulbLife ?? 0;
+      const idx = (v: unknown, max: number) => Math.max(0, Math.min(Math.floor(num(v)), max));
+      this.laptopTier = idx(d.laptopTier, LAPTOPS.length - 1);
+      this.wifiTier = idx(d.wifiTier, WIFI.length - 1);
+      this.beltTier = idx(d.beltTier, BELTS.length - 1);
+      this.venue = idx(d.venue, VENUES.length - 1);
+      this.bulbLife = Math.max(0, num(d.bulbLife));
       this.apps = num(d.apps);
       this.time = num(d.time);
       for (const k of Object.keys(this.counts) as ProducerId[])
         this.counts[k] = Math.max(0, Math.floor(num(d.counts?.[k])));
-      this.tier = Math.min(d.tier, MODELS.length - 1);
+      this.tier = idx(d.tier, MODELS.length - 1);
       this.training = d.training === null || d.training === undefined ? null : num(d.training);
-      this.owned = new Set(d.owned);
-      Object.assign(this.implants, d.implants);
-      this.milestones = d.milestones ?? 0;
-      Object.assign(this.stats, d.stats);
+      this.owned = new Set(
+        Array.isArray(d.owned) ? d.owned.filter((x: unknown) => typeof x === 'string') : [],
+      );
+      // older saves had one-shot Wi-Fi / conveyor upgrades: honour them as the top tier
+      if (this.owned.delete('wifi')) this.wifiTier = WIFI.length - 1;
+      if (this.owned.delete('conveyor')) this.beltTier = BELTS.length - 1;
+      for (const k of Object.keys(this.implants) as (keyof typeof this.implants)[])
+        this.implants[k] = Math.max(0, Math.floor(num(d.implants?.[k])));
+      this.milestones = Math.max(0, Math.floor(num(d.milestones)));
+      for (const k of Object.keys(this.stats) as (keyof typeof this.stats)[])
+        this.stats[k] = Math.max(0, num(d.stats?.[k]));
       this.achieved = new Set(d.achieved ?? []);
       this.won = !!d.won;
       this.cheated = !!d.cheated;
-      this.wonAt = d.wonAt ?? 0;
-      this.allTrophiesAt = d.allTrophiesAt ?? 0;
+      this.wonAt = num(d.wonAt);
+      this.allTrophiesAt = num(d.allTrophiesAt);
+      this.creditsSeen = !!d.creditsSeen;
       this.tuning = Math.max(0, Number(d.tuning) || 0);
       this.nextIncident = this.time + 60;
       this.nextVc = this.time + 30;
