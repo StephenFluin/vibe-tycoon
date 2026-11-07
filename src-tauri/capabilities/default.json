@@ -1,7 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The game window needs nothing from the OS beyond a webview.",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "The game window needs a webview, and control of the cursor for mouse-look (WKWebView has no pointer lock).",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-cursor-grab",
+    "core:window:allow-set-cursor-visible",
+    "core:window:allow-set-cursor-position"
+  ]
 }

@@ -165,6 +165,23 @@ const MEOWS = ['meow', 'mrrp?', 'prrrt', '…', 'MEOW.', '*judges you*'];
 const EYE_HEIGHT = 1.95;
 const PLAYER_RADIUS = 0.45;
 const TURN_SPEED = 2.4;
+/**
+ * WKWebView (Tauri on macOS) has no Pointer Lock API. There, and anywhere the real thing is
+ * unavailable, the game runs a "soft lock": hide the cursor, keep it grabbed and centred through
+ * the Tauri window API, and read mouse deltas itself.
+ */
+const SOFT_LOCK = (() => {
+  try {
+    if (localStorage.getItem('vibe-softlock') === '1') return true;
+  } catch {}
+  return '__TAURI_INTERNALS__' in window;
+})();
+type TauriWindow = {
+  setCursorGrab(on: boolean): Promise<void>;
+  setCursorVisible(on: boolean): Promise<void>;
+  setCursorPosition(p: unknown): Promise<void>;
+};
+
 const DRAG_LOOK = 0.005;
 const LOCKED_LOOK = 0.0022;
 const MAX_PITCH = 1.25;
@@ -283,6 +300,12 @@ export class World {
   private bodyFrame = document.createElement('div');
   /** while the cheat console has the keyboard, the world ignores it */
   typing = false;
+  /** the soft lock, when pointer lock is not available: where the cursor was last seen */
+  private soft: { x: number; y: number; warping: boolean } | null = null;
+  private tauri?: Promise<{
+    win: TauriWindow;
+    LogicalPosition: new (x: number, y: number) => unknown;
+  } | null>;
   /** set by the app while a modal is waiting for a key (rebinding) or is open: no walking behind it */
   suspended = false;
   /** the end-of-game parade: the camera is ours, the player's is not */
@@ -726,7 +749,15 @@ export class World {
       }
     });
     on('keyup', (e) => this.keys.delete(e.code));
-    on('blur', () => this.keys.clear());
+    on('blur', () => {
+      this.keys.clear();
+      // the window lost focus: the OS cursor must come back
+      if (this.soft) this.releaseMouse();
+    });
+    // a soft lock lets go on Esc (keyup, so the app's own Esc handling still sees it as locked)
+    on('keyup', (e) => {
+      if (e.code === 'Escape' && this.soft) this.releaseMouse();
+    });
     on(
       'pointerlockchange',
       () => {
@@ -749,7 +780,7 @@ export class World {
         }
         if (e.pointerType === 'mouse') {
           // a mouse click into the world grabs the mouse: look around, WASD to walk, Esc to let go
-          void this.canvas.requestPointerLock();
+          this.grabMouse();
           return;
         }
         this.drag = { x: e.clientX, y: e.clientY, moved: 0, touch: true };
@@ -760,7 +791,9 @@ export class World {
     on(
       'pointermove',
       (e) => {
-        if (this.locked) {
+        if (this.soft) {
+          this.softMove(e);
+        } else if (this.locked) {
           this.look(-e.movementX * LOCKED_LOOK, -e.movementY * LOCKED_LOOK);
         } else if (this.drag) {
           const dx = e.clientX - this.drag.x;
@@ -1186,6 +1219,10 @@ export class World {
 
   grabMouse() {
     if (this.locked) return;
+    if (SOFT_LOCK) {
+      this.softGrab();
+      return;
+    }
     // Chrome refuses a re-lock for a moment after Esc; that is fine, just not worth an error
     try {
       const result = this.canvas.requestPointerLock() as unknown;
@@ -1194,7 +1231,86 @@ export class World {
   }
 
   releaseMouse() {
+    if (this.soft) {
+      this.soft = null;
+      this.locked = false;
+      document.body.classList.remove('softlock');
+      this.overlay.dataset['locked'] = 'false';
+      void this.tauriWindow().then((t) => {
+        void t?.win.setCursorGrab(false);
+        void t?.win.setCursorVisible(true);
+      });
+      this.hooks.onRefresh();
+      return;
+    }
     if (this.locked) document.exitPointerLock();
+  }
+
+  /** The Tauri window handle, loaded on first use; null outside Tauri. */
+  private tauriWindow() {
+    this.tauri ??= (async () => {
+      if (!('__TAURI_INTERNALS__' in window)) return null;
+      try {
+        const mod = await import('@tauri-apps/api/window');
+        return {
+          win: mod.getCurrentWindow() as unknown as TauriWindow,
+          LogicalPosition: mod.LogicalPosition,
+        };
+      } catch {
+        return null;
+      }
+    })();
+    return this.tauri;
+  }
+
+  private softGrab() {
+    const r = this.canvas.getBoundingClientRect();
+    this.soft = { x: r.left + r.width / 2, y: r.top + r.height / 2, warping: false };
+    this.locked = true;
+    document.body.classList.add('softlock');
+    this.overlay.dataset['locked'] = 'true';
+    void this.tauriWindow().then((t) => {
+      void t?.win.setCursorVisible(false);
+      void t?.win.setCursorGrab(true);
+    });
+    this.hooks.onLocked();
+    this.hooks.onRefresh();
+  }
+
+  /** Mouse-look without pointer lock: deltas from the browser when it gives them, else from position. */
+  private softMove(e: PointerEvent) {
+    const s = this.soft!;
+    let dx = e.movementX;
+    let dy = e.movementY;
+    if (!dx && !dy && !s.warping) {
+      dx = e.clientX - s.x;
+      dy = e.clientY - s.y;
+    }
+    s.x = e.clientX;
+    s.y = e.clientY;
+    if (dx || dy) this.look(-dx * LOCKED_LOOK, -dy * LOCKED_LOOK);
+    // keep the invisible cursor away from the window edges, or the deltas stop
+    const r = this.canvas.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    if (
+      !s.warping &&
+      (Math.abs(e.clientX - cx) > r.width / 4 || Math.abs(e.clientY - cy) > r.height / 4)
+    ) {
+      s.warping = true;
+      void this.tauriWindow().then(async (t) => {
+        if (t) {
+          try {
+            await t.win.setCursorPosition(new t.LogicalPosition(cx, cy));
+          } catch {}
+        }
+        if (this.soft) {
+          this.soft.x = cx;
+          this.soft.y = cy;
+          this.soft.warping = false;
+        }
+      });
+    }
   }
 
   // ---------------------------------------------------------------- loop
@@ -1299,7 +1415,8 @@ export class World {
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
     for (const d of this.disposers) d();
-    if (this.locked) document.exitPointerLock();
+    if (this.soft) this.releaseMouse();
+    else if (this.locked) document.exitPointerLock();
     this.renderer.dispose();
   }
 

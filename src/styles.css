@@ -171,6 +171,12 @@ kbd {
   inset: 0;
 }
 
+/* mouse-look without pointer lock (Tauri on macOS): the cursor is still there, so hide it */
+body.softlock,
+body.softlock * {
+  cursor: none !important;
+}
+
 /* eye implants change what the world looks like */
 .overlay[data-eyes='1'] .vision {
   box-shadow: inset 0 0 140px rgba(77, 216, 255, 0.4);
