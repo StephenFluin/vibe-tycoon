@@ -131,7 +131,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 <i class="badge">{{ deals() }}</i>
               }
             </button>
-            <button class="tool" (click)="showTrophies.set(true)" title="Trophies (T)">
+            <button class="tool" (click)="openTrophies()" title="Trophies (T)">
               🏆 {{ game.achieved.size }}/{{ achievements.length }} <kbd>T</kbd>
             </button>
             <button
@@ -669,7 +669,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               }
             </div>
             <button class="go" (click)="showComplete.set(false)">Flex later</button>
-            <button class="go ghost" (click)="showComplete.set(false); showTrophies.set(true)">
+            <button class="go ghost" (click)="showComplete.set(false); openTrophies()">
               Admire the case
             </button>
           </div>
@@ -1007,11 +1007,10 @@ export class App implements OnDestroy {
     }
     if (this.consoleOpen()) {
       if (e.code === 'Escape') this.toggleConsole();
-      // Tab from the console: put the console away and bring up the shop
+      // Tab from the console: the shop takes over (opening one menu closes the rest)
       if (e.code === b.shop) {
         e.preventDefault();
-        if (this.consoleOpen()) this.toggleConsole();
-        if (!this.shopOpen()) this.toggleShop();
+        this.toggleShop();
       }
       return;
     }
@@ -1022,8 +1021,8 @@ export class App implements OnDestroy {
       if (this.showSettings()) this.showSettings.set(false);
       else this.openSettings();
     } else if (e.code === b.trophies && !e.repeat) {
-      this.showTrophies.update((v) => !v);
-      if (this.showTrophies()) this.world?.releaseMouse();
+      if (this.showTrophies()) this.showTrophies.set(false);
+      else this.openTrophies();
     } else if (e.code === 'Escape') {
       if (this.showSettings()) this.showSettings.set(false);
       else if (this.showTrophies()) this.showTrophies.set(false);
@@ -1326,17 +1325,31 @@ export class App implements OnDestroy {
     this.world?.toggleMouseLook();
   }
 
-  /** Close the shop, console and trophy case, without trying to re-grab the mouse. */
+  /** Close the shop, console, trophy case and settings, without trying to re-grab the mouse. */
   protected closeMenus() {
-    this.relock = false;
-    if (this.shopOpen()) this.shopOpen.set(false);
-    if (this.consoleOpen()) {
+    this.openMenu(null);
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /**
+   * At most one menu is open at a time: making room for `menu` closes the others and lets go of
+   * the mouse. `null` closes everything.
+   */
+  private openMenu(menu: 'shop' | 'console' | 'trophies' | 'settings' | null) {
+    if (menu !== 'shop' && this.shopOpen()) {
+      this.shopOpen.set(false);
+      this.relock = false;
+    }
+    if (menu !== 'console' && this.consoleOpen()) {
       this.consoleOpen.set(false);
       if (this.world) this.world.typing = false;
     }
-    this.showTrophies.set(false);
-    this.showSettings.set(false);
-    (document.activeElement as HTMLElement | null)?.blur();
+    if (menu !== 'trophies') this.showTrophies.set(false);
+    if (menu !== 'settings') {
+      this.showSettings.set(false);
+      this.rebinding.set(null);
+    }
+    this.world?.releaseMouse();
   }
 
   /** Roll the credits: the parade in the world, the roles up here, then the win screen. */
@@ -1366,10 +1379,10 @@ export class App implements OnDestroy {
   /** The ~ console: a little grey box at the bottom that takes code words. */
   protected toggleConsole() {
     const open = !this.consoleOpen();
+    if (open) this.openMenu('console');
     this.consoleOpen.set(open);
     if (this.world) this.world.typing = open;
     if (open) {
-      this.world?.releaseMouse();
       // the input only exists after the next render; keep trying briefly until it does
       let tries = 0;
       const focus = () => {
@@ -1400,13 +1413,17 @@ export class App implements OnDestroy {
   /** The shop needs the cursor, so opening it lets go of the mouse; closing it grabs it back. */
   protected toggleShop() {
     const open = !this.shopOpen();
-    this.shopOpen.set(open);
     if (open) {
-      this.relock = this.mouseLook();
-      this.world?.releaseMouse();
-    } else if (this.relock) {
-      this.relock = false;
-      this.world?.grabMouse();
+      const relock = this.mouseLook();
+      this.openMenu('shop');
+      this.relock = relock;
+      this.shopOpen.set(true);
+    } else {
+      this.shopOpen.set(false);
+      if (this.relock) {
+        this.relock = false;
+        this.world?.grabMouse();
+      }
     }
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -1526,8 +1543,13 @@ export class App implements OnDestroy {
   }
 
   protected openSettings() {
+    this.openMenu('settings');
     this.showSettings.set(true);
-    this.world?.releaseMouse();
+  }
+
+  protected openTrophies() {
+    this.openMenu('trophies');
+    this.showTrophies.set(true);
   }
 
   protected reset() {
