@@ -65,7 +65,8 @@ the Electron and Tauri bundles). Bump major/minor by hand; the patch takes care 
 The game is a static site; `desktop/main.js` is a minimal Electron shell around `dist/`.
 
 - `npm run desktop` — build and open it in a window.
-- `npm run dist:mac` / `dist:win` / `dist:linux` — installers in `release/` (unsigned).
+- `npm run dist:mac` / `dist:win` / `dist:linux` — installers in `release/` (unsigned). Linux
+  gets an AppImage and a `.deb`; Electron is the Linux shell of choice, see below.
 
 A real `.dmg` needs macOS tooling: on Linux `dist:mac` produces the `.zip`s of the app but the DMG
 step fails. Push a `v*` tag and `.github/workflows/desktop.yml` builds the DMG, Windows installer and
@@ -90,4 +91,6 @@ sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev
 ```
 
 Tauri cannot cross-compile either, so macOS and Windows builds come from the `tauri` job in the
-desktop workflow (or from a Mac / Windows machine running `npm run dist:tauri`).
+desktop workflow (or from a Mac / Windows machine running `npm run dist:tauri`). On Linux the Tauri
+shell runs on WebKitGTK, which has no pointer lock and renders the game slowly, so Linux ships the
+Electron AppImage and `.deb` from `npm run dist:linux` instead.
