@@ -635,6 +635,19 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
         </div>
       }
 
+      @if (quitScreen()) {
+        <div class="modal">
+          <div class="sheet quit-screen">
+            <h1>Logged off</h1>
+            <p>
+              Your game is saved. You can close this tab now; the bots keep working while you are
+              away.
+            </p>
+            <button class="go" (click)="resume()">Keep playing ➜</button>
+          </div>
+        </div>
+      }
+
       @if (showComplete()) {
         <div class="modal">
           <div class="sheet finale gold">
@@ -744,10 +757,8 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             </button>
             <br />
             <button class="go" (click)="showSettings.set(false)">Done</button>
-            @if (desktop) {
-              <br />
-              <button class="go ghost quit" (click)="quit()">Quit game ⏻</button>
-            }
+            <br />
+            <button class="go ghost quit" (click)="quit()">Quit game ⏻</button>
           </div>
         </div>
       }
@@ -884,9 +895,8 @@ export class App implements OnDestroy {
 
   protected readonly stages = STAGE_UI;
   protected readonly version = VERSION;
-  /** the desktop shells can quit; a browser tab cannot be closed by the page */
-  protected readonly desktop =
-    '__TAURI_INTERNALS__' in window || /Electron/i.test(navigator.userAgent);
+  /** the quit screen: shown when the window would not close itself (a browser tab) */
+  protected readonly quitScreen = signal(false);
   /** what each station's speed counts */
   protected readonly unitOf: Record<Stage, string> = {
     code: 'built',
@@ -919,7 +929,11 @@ export class App implements OnDestroy {
   constructor() {
     // while Settings is open or waiting for a key to bind, WASD and friends must not reach the world
     effect(() => {
-      const quiet = this.rebinding() !== null || this.showSettings() || this.showTrophies();
+      const quiet =
+        this.rebinding() !== null ||
+        this.showSettings() ||
+        this.showTrophies() ||
+        this.quitScreen();
       if (this.world) this.world.suspended = quiet;
     });
     afterNextRender(() => this.boot());
@@ -1015,7 +1029,13 @@ export class App implements OnDestroy {
       else if (this.showTrophies()) this.showTrophies.set(false);
       else if (this.showWin()) this.showWin.set(false);
       else if (this.shopOpen() && !this.mouseLook()) this.toggleShop();
-      else if (!this.mouseLook() && !this.consoleOpen() && !this.showIntro() && !this.showWin())
+      else if (
+        !this.mouseLook() &&
+        !this.consoleOpen() &&
+        !this.showIntro() &&
+        !this.showWin() &&
+        !this.quitScreen()
+      )
         this.openSettings();
     }
   };
@@ -1519,17 +1539,27 @@ export class App implements OnDestroy {
     this.hardReset();
   }
 
-  /** Quit from the settings menu (desktop builds): save, then close the window. */
+  /**
+   * Quit from the settings menu: save, then close the window. The desktop shells close; a browser
+   * tab will not let the page close it, so there the quit screen takes over.
+   */
   protected async quit() {
     this.save();
+    this.showSettings.set(false);
+    this.world?.releaseMouse();
     if ('__TAURI_INTERNALS__' in window) {
       try {
         const { getCurrentWindow } = await import('@tauri-apps/api/window');
         await getCurrentWindow().close();
-        return;
       } catch {}
     }
     window.close();
+    // still here: the window stayed open
+    setTimeout(() => this.quitScreen.set(true), 150);
+  }
+
+  protected resume() {
+    this.quitScreen.set(false);
   }
 
   protected hardReset() {

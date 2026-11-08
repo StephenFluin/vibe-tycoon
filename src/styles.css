@@ -1646,3 +1646,6 @@ small {
   margin-top: 6px;
   opacity: 0.8;
 }
+.quit-screen {
+  text-align: center;
+}
