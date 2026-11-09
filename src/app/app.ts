@@ -1333,7 +1333,7 @@ export class App implements OnDestroy {
 
   /**
    * At most one menu is open at a time: making room for `menu` closes the others and lets go of
-   * the mouse. `null` closes everything.
+   * the mouse. `null` closes everything and leaves the mouse alone.
    */
   private openMenu(menu: 'shop' | 'console' | 'trophies' | 'settings' | null) {
     if (menu !== 'shop' && this.shopOpen()) {
@@ -1349,7 +1349,8 @@ export class App implements OnDestroy {
       this.showSettings.set(false);
       this.rebinding.set(null);
     }
-    this.world?.releaseMouse();
+    // a menu needs the cursor; closing them all must not let go (grabbing the mouse does that)
+    if (menu) this.world?.releaseMouse();
   }
 
   /** Roll the credits: the parade in the world, the roles up here, then the win screen. */
