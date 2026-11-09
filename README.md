@@ -84,7 +84,9 @@ they can be regenerated after visual changes.
 `src-tauri/` is the same window built with Tauri 2 (OS webview, ~10 MB instead of ~130 MB).
 `npm run desktop:tauri` runs it against the dev server; `npm run dist:tauri` builds installers and
 copies them into `release/` (the same git-ignored folder the Electron builds use; Rust's own build
-tree stays in `src-tauri/target/`, also ignored). Linux needs the Tauri prerequisites first:
+tree stays in `src-tauri/target/`, also ignored). On a Mac the DMG is built without Tauri's
+Finder-scripted window layout, because that step can hang with the disk image left open; run with
+`DMG_LAYOUT=1` to get the arranged window back. Linux needs the Tauri prerequisites first:
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf

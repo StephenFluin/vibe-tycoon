@@ -17,11 +17,12 @@ const release = path.join(root, 'release');
 const version = require('./stamp.js');
 console.log(`Vibe Tycoon ${version}`);
 
-const run = (cmd, cmdArgs) => {
+const run = (cmd, cmdArgs, env = {}) => {
   const r = spawnSync(cmd, cmdArgs, {
     stdio: 'inherit',
     shell: process.platform === 'win32',
     cwd: root,
+    env: { ...process.env, ...env },
   });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
@@ -35,7 +36,11 @@ if (tool === 'electron') {
     if (f.endsWith('.blockmap') || f === 'builder-debug.yml') fs.rmSync(path.join(release, f));
   }
 } else {
-  run('npx', ['tauri', 'build', ...args, '--config', JSON.stringify({ version })]);
+  // On macOS Tauri lays the DMG window out by scripting Finder, then waits for Finder to save the
+  // layout; on recent macOS that wait can hang with the window left open. CI=true makes Tauri skip
+  // the Finder step (the DMG just opens with the default layout). DMG_LAYOUT=1 brings it back.
+  const env = process.platform === 'darwin' && !process.env.DMG_LAYOUT ? { CI: 'true' } : {};
+  run('npx', ['tauri', 'build', ...args, '--config', JSON.stringify({ version })], env);
   // the bundles live under src-tauri/target/<triple?>/release/bundle/<kind>/; gather them
   const kinds = {
     dmg: /\.dmg$/,
