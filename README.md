@@ -96,3 +96,7 @@ Tauri cannot cross-compile either, so macOS and Windows builds come from the `ta
 desktop workflow (or from a Mac / Windows machine running `npm run dist:tauri`). On Linux the Tauri
 shell runs on WebKitGTK, which has no pointer lock and renders the game slowly, so Linux ships the
 Electron AppImage and `.deb` from `npm run dist:linux` instead.
+
+## Web
+
+`npm run deploy` builds the game and publishes it to Firebase Hosting at https://vibe-tycoon.web.app (project `vibe-tycoon`; `firebase login` once first).

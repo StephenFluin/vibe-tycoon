@@ -45,3 +45,6 @@ Thumbs.db
 /release
 # generated at build start by tools/stamp.js
 /src/app/version.ts
+
+# Firebase
+/.firebase

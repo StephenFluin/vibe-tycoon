@@ -14,7 +14,8 @@
     "tauri": "tauri",
     "desktop:tauri": "node tools/stamp.js && tauri dev",
     "dist:tauri": "node tools/release.js tauri",
-    "stamp": "node tools/stamp.js"
+    "stamp": "node tools/stamp.js",
+    "deploy": "node tools/stamp.js && ng build && firebase deploy --only hosting"
   },
   "private": true,
   "packageManager": "npm@11.19.0",
