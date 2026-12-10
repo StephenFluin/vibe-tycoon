@@ -1,4 +1,4 @@
-import { fmt, money } from './format';
+import { money } from './format';
 import {
   ACHIEVEMENTS,
   AURA_PER_BRAIN,
