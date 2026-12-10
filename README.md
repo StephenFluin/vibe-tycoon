@@ -26,6 +26,9 @@ Open http://localhost:4200.
 - Stand next to your slowest bots to boost them once you have a brain implant
 - Run to incidents to fix them, bump into wandering investors, drink the coffee, boop the cat
 
+On a touch screen: your left thumb walks (a stick appears where it lands), your right thumb looks
+around, and tapping the floor or a station walks you there. **MASH** sits under your right thumb.
+
 Everything you ship piles up outside as real objects: loose apps get boxed into crates of 1K,
 containers of 1M and monoliths of 1B. Progress saves to `localStorage` automatically.
 
@@ -35,12 +38,16 @@ containers of 1M and monoliths of 1B. Progress saves to `localStorage` automatic
 | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `src/app/game/content.ts`                | All tunable data: bots, laptops, venues, upgrades, models, implants, achievements, jokes |
 | `src/app/game/game.ts`                   | The economy, with no rendering in it                                                     |
-| `src/app/game/world.ts`                  | The three.js scene, first-person controls and frame loop                                 |
+| `src/app/game/world.ts`                  | The three.js scene, the player and the frame loop                                        |
+| `src/app/game/controls.ts`               | All input: keyboard, mouse-look, and the touch stick, look and tap                       |
+| `src/app/game/collision.ts`, `nav.ts`    | What is solid (`solid(thing)` where it is built), and auto-walk's way round it           |
 | `src/app/game/venues.ts`                 | The five HQ buildings and the city outside                                               |
 | `src/app/game/piles.ts`                  | Physical piles of work at stations, and the app mountain                                 |
 | `src/app/game/viewmodel.ts`, `laptop.ts` | Your hands and the laptop you carry                                                      |
 | `src/app/game/player.ts`, `props.ts`     | The body-cam rig (and its implants), stations, bots, clutter                             |
 | `src/app/app.ts`                         | The HUD and shop                                                                         |
+| `src/app/platform/`                      | The only code that knows which shell it runs in: one file each for web, Electron…        |
+| `platforms/`                             | The shells themselves: Electron, Android, iOS (and optionally Tauri)                     |
 | `tools/balance.ts`                       | Headless playthroughs for tuning the pacing                                              |
 
 ## Balancing
@@ -53,50 +60,25 @@ Plays the game headless with three kinds of simulated player (active, casual, id
 long each takes to finish. The active bot shops faster than a person, so aim for it to land around
 27 minutes for a ~30 minute human playthrough.
 
-## Versioning
+## Building
 
-`package.json` holds `MAJOR.MINOR.0`. Every build (`npm start`, `npm run build`, the `dist:*` scripts)
-runs `tools/stamp.js` first, which sets the patch to the build's local start time, `YYYYMMDDHHmm`, e.g.
-`32.1.202611072132`, and writes it to the generated `src/app/version.ts` (shown in Settings, baked into
-the Electron and Tauri bundles). Bump major/minor by hand; the patch takes care of itself.
+The game is a static web app; every other version is that app inside a thin shell.
 
-## Desktop builds
+| To get                  | Run                     | On                    |
+| ----------------------- | ----------------------- | --------------------- |
+| The website             | `npm run deploy`        | anything              |
+| Linux AppImage / `.deb` | `npm run build:linux`   | Linux                 |
+| macOS `.dmg`            | `npm run build:mac`     | a Mac                 |
+| Windows installer       | `npm run build:windows` | Windows               |
+| Android `.apk` / `.aab` | `npm run build:android` | anything with the SDK |
+| iOS app                 | `npm run build:ios`     | a Mac with Xcode      |
 
-The game is a static site; `desktop/main.js` is a minimal Electron shell around `dist/`.
-
-- `npm run desktop` — build and open it in a window.
-- `npm run dist:mac` / `dist:win` / `dist:linux` — installers in `release/` (unsigned). Linux
-  gets an AppImage and a `.deb`; Electron is the Linux shell of choice, see below.
-
-A real `.dmg` needs macOS tooling: on Linux `dist:mac` produces the `.zip`s of the app but the DMG
-step fails. Push a `v*` tag and `.github/workflows/desktop.yml` builds the DMG, Windows installer and
-AppImage on GitHub's runners instead. The builds are not code-signed, so on macOS the first launch is
-right-click → Open (and for an app packaged on Linux, `xattr -cr "Vibe Tycoon.app"` first).
+Or push a `v*` tag and GitHub builds all of them; download the results from the run. Builds land
+in `release/`. **[docs/BUILDING.md](docs/BUILDING.md)** covers the details, including what it takes
+for a Mac build to open on someone else's Mac.
 
 ## Store assets
 
 `store/` holds the key art, icons and screenshots for Steam, the App Store and Google Play, named with
 their sizes. They are rendered from the game itself by the scripts described in `store/README.md`, so
 they can be regenerated after visual changes.
-
-### Tauri shell
-
-`src-tauri/` is the same window built with Tauri 2 (OS webview, ~10 MB instead of ~130 MB).
-`npm run desktop:tauri` runs it against the dev server; `npm run dist:tauri` builds installers and
-copies them into `release/` (the same git-ignored folder the Electron builds use; Rust's own build
-tree stays in `src-tauri/target/`, also ignored). On a Mac the DMG is built without Tauri's
-Finder-scripted window layout, because that step can hang with the disk image left open; run with
-`DMG_LAYOUT=1` to get the arranged window back. Linux needs the Tauri prerequisites first:
-
-```bash
-sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf
-```
-
-Tauri cannot cross-compile either, so macOS and Windows builds come from the `tauri` job in the
-desktop workflow (or from a Mac / Windows machine running `npm run dist:tauri`). On Linux the Tauri
-shell runs on WebKitGTK, which has no pointer lock and renders the game slowly, so Linux ships the
-Electron AppImage and `.deb` from `npm run dist:linux` instead.
-
-## Web
-
-`npm run deploy` builds the game and publishes it to Firebase Hosting at https://vibe-tycoon.web.app (project `vibe-tycoon`; `firebase login` once first).

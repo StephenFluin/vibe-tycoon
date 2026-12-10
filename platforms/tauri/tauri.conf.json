@@ -7,7 +7,7 @@
     "beforeDevCommand": "npx ng serve --port 4210",
     "devUrl": "http://localhost:4210",
     "beforeBuildCommand": "",
-    "frontendDist": "../dist/vibe-tycoon/browser"
+    "frontendDist": "../../dist/vibe-tycoon/browser"
   },
   "app": {
     "windows": [
@@ -28,7 +28,11 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "app",
+      "dmg",
+      "nsis"
+    ],
     "category": "Game",
     "shortDescription": "Prompt, test, ship, repeat.",
     "longDescription": "A first-person incremental game about the AI era: build apps by prompting, test them by pasting the errors back, ship them, hire bots, train models, and move up from the garage to the Vibe Tower.",

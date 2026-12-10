@@ -4,18 +4,19 @@
   "scripts": {
     "ng": "ng",
     "start": "node tools/stamp.js && ng serve",
-    "build": "node tools/stamp.js && ng build",
-    "watch": "ng build --watch --configuration development",
+    "build": "node tools/build.js web",
+    "build:web": "node tools/build.js web",
+    "build:linux": "node tools/build.js linux",
+    "build:mac": "node tools/build.js mac",
+    "build:windows": "node tools/build.js windows",
+    "build:android": "node tools/build.js android",
+    "build:ios": "node tools/build.js ios",
+    "desktop": "node tools/build.js web --packaged && electron .",
+    "android": "node tools/build.js web --packaged && cap run android",
+    "ios": "node tools/build.js web --packaged && cap run ios",
+    "deploy": "node tools/build.js web && firebase deploy --only hosting",
     "balance": "esbuild tools/balance.ts --bundle --platform=node --format=esm --log-level=warning | node --input-type=module -",
-    "desktop": "node tools/stamp.js && ng build --base-href ./ && electron .",
-    "dist:mac": "node tools/release.js electron --mac",
-    "dist:win": "node tools/release.js electron --win",
-    "dist:linux": "node tools/release.js electron --linux",
-    "tauri": "tauri",
-    "desktop:tauri": "node tools/stamp.js && tauri dev",
-    "dist:tauri": "node tools/release.js tauri",
-    "stamp": "node tools/stamp.js",
-    "deploy": "node tools/stamp.js && ng build && firebase deploy --only hosting"
+    "watch": "ng build --watch --configuration development"
   },
   "private": true,
   "packageManager": "npm@11.19.0",
@@ -30,7 +31,7 @@
     "@capacitor/app": "^9.0.2",
     "@capacitor/core": "^9.1.1",
     "@capacitor/ios": "^9.1.1",
-    "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/api": "2.12.4",
     "@types/three": "^0.187.0",
     "rxjs": "~7.8.0",
     "three": "^0.187.0",
@@ -51,71 +52,5 @@
   "author": "Stephen Fluin",
   "homepage": "https://github.com/stephenfluin/vibe-tycoon",
   "desktopName": "vibe-tycoon.desktop",
-  "main": "desktop/main.js",
-  "build": {
-    "appId": "com.stephenfluin.vibetycoon",
-    "productName": "Vibe Tycoon",
-    "directories": {
-      "output": "release",
-      "buildResources": "desktop/build"
-    },
-    "files": [
-      "desktop/main.js",
-      "dist/vibe-tycoon/browser/**/*"
-    ],
-    "mac": {
-      "category": "public.app-category.games",
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ],
-      "darkModeSupport": true
-    },
-    "dmg": {
-      "title": "Vibe Tycoon",
-      "background": null,
-      "icon": null,
-      "contents": [
-        {
-          "x": 130,
-          "y": 150
-        },
-        {
-          "x": 410,
-          "y": 150,
-          "type": "link",
-          "path": "/Applications"
-        }
-      ]
-    },
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ]
-    },
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "category": "Game",
-      "maintainer": "Stephen Fluin <stephen.fluin@gmail.com>",
-      "synopsis": "A first-person incremental game about the AI era",
-      "executableName": "vibe-tycoon",
-      "syncDesktopName": true
-    }
-  }
+  "main": "platforms/electron/main.js"
 }

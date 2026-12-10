@@ -1,0 +1,43 @@
+# How Electron is packaged for macOS, Windows and Linux. Run through `npm run build:<target>`
+# (tools/build.js), which adds the version and, on a Mac, the signing options.
+appId: com.stephenfluin.vibetycoon
+productName: Vibe Tycoon
+directories:
+  output: release
+  buildResources: platforms/electron/resources
+files:
+  - platforms/electron/main.js
+  - dist/vibe-tycoon/browser/**/*
+  # everything the game imports is already bundled into dist/; the shell needs no packages
+  - '!node_modules'
+artifactName: Vibe-Tycoon-${version}-${os}-${arch}.${ext}
+
+mac:
+  category: public.app-category.games
+  darkModeSupport: true
+  # one download that runs on both Apple Silicon and Intel, so nobody has to know which they have
+  target:
+    - target: dmg
+      arch: [universal]
+    - target: zip
+      arch: [universal]
+  # used when signing with a Developer ID (hardened runtime); Chromium needs to JIT
+  entitlements: platforms/electron/resources/entitlements.mac.plist
+  entitlementsInherit: platforms/electron/resources/entitlements.mac.plist
+dmg:
+  title: Vibe Tycoon
+
+win:
+  target: [nsis, portable]
+nsis:
+  artifactName: Vibe-Tycoon-${version}-windows-setup.${ext}
+portable:
+  artifactName: Vibe-Tycoon-${version}-windows-portable.${ext}
+
+linux:
+  target: [AppImage, deb]
+  category: Game
+  maintainer: Stephen Fluin
+  synopsis: A first-person incremental game about the AI era
+  executableName: vibe-tycoon
+  syncDesktopName: true

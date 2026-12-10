@@ -1,0 +1,123 @@
+# Builds every downloadable version of the game. Push a tag like v32.1 (or run this by hand from
+# the Actions tab) and collect the results from the run's Artifacts. Each job is the same command
+# you would run on that kind of machine: npm run build:<target>. docs/BUILDING.md explains the
+# optional secrets; without them you still get working builds, just not store-ready ones.
+name: builds
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # With the secrets: Developer ID signed and notarized, opens with a double-click.
+      # Without: ad-hoc signed, opens after one trip to System Settings (HOW-TO-OPEN-ON-MAC.txt).
+      - run: npm run build:mac
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibe-tycoon-mac
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/HOW-TO-OPEN-ON-MAC.txt
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibe-tycoon-windows
+          path: release/*.exe
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:linux
+        env:
+          # "Name <address>" for the .deb; set it as a repository variable, or get only the AppImage
+          VIBE_MAINTAINER: ${{ vars.VIBE_MAINTAINER }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibe-tycoon-linux
+          path: |
+            release/*.AppImage
+            release/*.deb
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # With the upload key in the secrets: a signed .aab for Google Play plus a signed .apk.
+      # Without: a debug .apk you can install on your own phone.
+      - shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          VIBE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VIBE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            VIBE_KEYSTORE="$RUNNER_TEMP/upload.jks" npm run build:android -- --release
+          else
+            npm run build:android
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vibe-tycoon-android
+          path: |
+            release/*.apk
+            release/*.aab
+          if-no-files-found: error
+
+  # Proves the iOS app compiles. A build for a real iPhone or the App Store needs your Apple
+  # developer team and is made from Xcode on a Mac: see docs/BUILDING.md.
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:ios

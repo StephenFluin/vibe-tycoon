@@ -24,7 +24,7 @@ function createWindow() {
     void shell.openExternal(url);
     return { action: 'deny' };
   });
-  void win.loadFile(path.join(__dirname, '..', 'dist', 'vibe-tycoon', 'browser', 'index.html'));
+  void win.loadFile(path.join(__dirname, '..', '..', 'dist', 'vibe-tycoon', 'browser', 'index.html'));
 }
 
 app.whenReady().then(() => {

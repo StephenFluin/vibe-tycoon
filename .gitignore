@@ -48,3 +48,6 @@ Thumbs.db
 
 # Firebase
 /.firebase
+
+# Xcode build output from npm run build:ios
+/platforms/ios/build
