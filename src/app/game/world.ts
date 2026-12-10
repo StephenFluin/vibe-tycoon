@@ -14,6 +14,7 @@ import {
   VENUES,
 } from './content';
 import { Footprint, footprints, pushOut, rect } from './collision';
+import { Controls } from './controls';
 import { fmt, money } from './format';
 import { Game, GameEvent } from './game';
 import {
@@ -59,44 +60,6 @@ import {
 import { Sfx } from './sfx';
 import { buildVenue, city, loadingDock, ROOM, VenueScene } from './venues';
 import { Viewmodel } from './viewmodel';
-
-/** Every rebindable key, as a KeyboardEvent.code. */
-export interface Binds {
-  forward: string;
-  back: string;
-  left: string;
-  right: string;
-  mash: string;
-  shop: string;
-  trophies: string;
-  mouseLook: string;
-  console: string;
-  settings: string;
-}
-export const DEFAULT_BINDS: Binds = {
-  forward: 'KeyW',
-  back: 'KeyS',
-  left: 'KeyA',
-  right: 'KeyD',
-  mash: 'Space',
-  shop: 'Tab',
-  trophies: 'KeyT',
-  mouseLook: 'KeyM',
-  console: 'Backquote',
-  settings: 'KeyO',
-};
-export const BIND_LABELS: Record<keyof Binds, string> = {
-  forward: 'Walk forward',
-  back: 'Walk back',
-  left: 'Strafe left',
-  right: 'Strafe right',
-  mash: 'Mash / work harder',
-  shop: 'Open the shop',
-  trophies: 'Trophy case',
-  mouseLook: 'Toggle mouse-look',
-  console: 'Cheat console',
-  settings: 'Settings',
-};
 
 export interface WorldHooks {
   onEvent(e: GameEvent): void;
@@ -171,23 +134,6 @@ const EYE_HEIGHT = 1.95;
 const PLAYER_RADIUS = 0.45;
 const TURN_SPEED = 2.4;
 /**
- * WKWebView (Tauri on macOS) has no Pointer Lock API. There, and anywhere the real thing is
- * unavailable, the game runs a "soft lock": hide the cursor, keep it grabbed and centred through
- * the Tauri window API, and read mouse deltas itself.
- */
-const SOFT_LOCK = (() => {
-  try {
-    if (localStorage.getItem('vibe-softlock') === '1') return true;
-  } catch {}
-  return '__TAURI_INTERNALS__' in window;
-})();
-type TauriWindow = {
-  setCursorGrab(on: boolean): Promise<void>;
-  setCursorVisible(on: boolean): Promise<void>;
-  setCursorPosition(p: unknown): Promise<void>;
-};
-
-/**
  * A block of identical marchers in the credits, drawn with instancing: one draw call per body part
  * however many you bought, so the parade can be exactly your head-count.
  */
@@ -204,8 +150,6 @@ interface Herd {
   bob: Float32Array;
 }
 
-const DRAG_LOOK = 0.005;
-const LOCKED_LOOK = 0.0022;
 const MAX_PITCH = 1.25;
 /** horizontal field of view, in degrees */
 const H_FOV = 100;
@@ -229,7 +173,6 @@ export class World {
   private lastFrameError = 0;
   private t = 0;
   private refreshIn = 0;
-  private disposers: (() => void)[] = [];
 
   // the player: a position, a head, a pair of hands, and a body only the body-cam can see
   private pos = new THREE.Vector3(0, 0, 4.2);
@@ -252,9 +195,8 @@ export class World {
   /** keystrokes owed by the background typing sound while working at a station */
   private typingDebt = 0;
   private wallBumpCooldown = 0;
-  private keys = new Set<string>();
-  private drag: { x: number; y: number; moved: number; touch: boolean } | null = null;
-  private locked = false;
+  private controls: Controls;
+  private intent = { fwd: 0, strafe: 0, turn: 0 };
   private hands = new Viewmodel();
   private laptop = new LaptopModel();
   private rig = new PlayerRig();
@@ -329,12 +271,6 @@ export class World {
   private bodyFrame = document.createElement('div');
   /** while the cheat console has the keyboard, the world ignores it */
   typing = false;
-  /** the soft lock, when pointer lock is not available: where the cursor was last seen */
-  private soft: { x: number; y: number; warping: boolean; hidAt: number } | null = null;
-  private tauri?: Promise<{
-    win: TauriWindow;
-    LogicalPosition: new (x: number, y: number) => unknown;
-  } | null>;
   /** set by the app while a modal is waiting for a key (rebinding) or is open: no walking behind it */
   suspended = false;
   /** the end-of-game parade: the camera is ours, the player's is not */
@@ -354,9 +290,6 @@ export class World {
     done: boolean;
   } | null = null;
   private paradeBurst = 0;
-  /** which keys do what; the settings menu can change them */
-  binds: Binds = { ...DEFAULT_BINDS };
-
   constructor(
     private canvas: HTMLCanvasElement,
     private overlay: HTMLElement,
@@ -496,7 +429,25 @@ export class World {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas.parentElement!);
     this.resize();
-    this.bindInput();
+    this.controls = new Controls(canvas, overlay, {
+      blocked: () => this.typing || this.suspended,
+      judging: () => !!this.game.card,
+      look: (dYaw, dPitch) => this.look(dYaw, dPitch),
+      click: (nx, ny) => this.clickAt(nx, ny),
+      mash: () => this.tap(),
+      judge: (good) => this.judge(good),
+      station: (i) => STATIONS[i] && this.goTo(STATIONS[i].id),
+      lockChanged: (locked) => {
+        // the mouse was just captured: the HUD gets its menus out of the way
+        if (locked) this.hooks.onLocked();
+        this.hooks.onRefresh();
+      },
+    });
+  }
+
+  /** the keys, mouse-look speed and touch state live with the controls; the settings menu sets them */
+  get input() {
+    return this.controls;
   }
 
   // ---------------------------------------------------------------- construction
@@ -744,121 +695,6 @@ export class World {
 
   // ---------------------------------------------------------------- input
 
-  private bindInput() {
-    const on = <K extends keyof DocumentEventMap>(
-      type: K,
-      fn: (e: DocumentEventMap[K]) => void,
-      target: EventTarget = window,
-    ) => {
-      target.addEventListener(type, fn as EventListener);
-      this.disposers.push(() => target.removeEventListener(type, fn as EventListener));
-    };
-    on('keydown', (e) => {
-      // typing into the cheat console is not walking
-      if (this.typing || this.suspended || (e.target as HTMLElement | null)?.tagName === 'INPUT')
-        return;
-      const b = this.binds;
-      // while an answer is up for judgement, left/right are thumbs down/up, not turning
-      if (this.game.card) {
-        const down = e.code === 'ArrowLeft' || e.code === b.left;
-        const up = e.code === 'ArrowRight' || e.code === b.right;
-        if (down || up) {
-          e.preventDefault();
-          if (!e.repeat) this.judge(up);
-          return;
-        }
-      }
-      const arrows = e.code.startsWith('Arrow');
-      if (arrows || [b.forward, b.back, b.left, b.right].includes(e.code)) {
-        this.keys.add(e.code);
-        e.preventDefault();
-      } else if (e.code === b.mash) {
-        e.preventDefault();
-        if (!e.repeat) this.tap();
-      } else if (e.code === b.mouseLook && !e.repeat) {
-        this.toggleMouseLook();
-      } else if (e.code.startsWith('Digit')) {
-        const st = STATIONS[Number(e.code.slice(5)) - 1];
-        if (st) this.goTo(st.id);
-      }
-    });
-    on('keyup', (e) => this.keys.delete(e.code));
-    on('blur', () => {
-      this.keys.clear();
-      // the window lost focus: the OS cursor must come back
-      if (this.soft) this.releaseMouse();
-    });
-    // a soft lock lets go on Esc (keyup, so the app's own Esc handling still sees it as locked)
-    on('keyup', (e) => {
-      if (e.code === 'Escape' && this.soft) this.releaseMouse();
-    });
-    on(
-      'pointerlockchange',
-      () => {
-        this.locked = document.pointerLockElement === this.canvas;
-        this.overlay.dataset['locked'] = String(this.locked);
-        if (this.locked) this.hooks.onLocked();
-        this.hooks.onRefresh();
-      },
-      document,
-    );
-
-    on(
-      'pointerdown',
-      (e) => {
-        if (e.button !== 0) return;
-        if (this.locked) {
-          // a click while looking around uses whatever is in the centre of the view
-          this.clickAt(0, 0);
-          return;
-        }
-        if (e.pointerType === 'mouse') {
-          // a mouse click into the world grabs the mouse: look around, WASD to walk, Esc to let go
-          this.grabMouse();
-          return;
-        }
-        this.drag = { x: e.clientX, y: e.clientY, moved: 0, touch: true };
-        this.canvas.setPointerCapture(e.pointerId);
-      },
-      this.canvas,
-    );
-    on(
-      'pointermove',
-      (e) => {
-        if (this.soft) {
-          this.softMove(e);
-        } else if (this.locked) {
-          this.look(-e.movementX * LOCKED_LOOK, -e.movementY * LOCKED_LOOK);
-        } else if (this.drag) {
-          const dx = e.clientX - this.drag.x;
-          const dy = e.clientY - this.drag.y;
-          this.drag.x = e.clientX;
-          this.drag.y = e.clientY;
-          this.drag.moved += Math.abs(dx) + Math.abs(dy);
-          // a mouse turns your head; a finger grabs the world and drags it
-          const dir = this.drag.touch ? 1 : -1;
-          if (this.drag.moved > 6) this.look(dir * dx * DRAG_LOOK, dir * dy * DRAG_LOOK);
-        }
-      },
-      this.canvas,
-    );
-    on(
-      'pointerup',
-      (e) => {
-        const drag = this.drag;
-        this.drag = null;
-        if (!drag || drag.moved > 6) return;
-        const r = this.canvas.getBoundingClientRect();
-        this.clickAt(
-          ((e.clientX - r.left) / r.width) * 2 - 1,
-          -((e.clientY - r.top) / r.height) * 2 + 1,
-        );
-      },
-      this.canvas,
-    );
-    on('pointercancel', () => (this.drag = null), this.canvas);
-  }
-
   /** The player moved their own head: stop steering it for them. */
   private look(dYaw: number, dPitch: number) {
     this.yaw = wrapAngle(this.yaw + dYaw);
@@ -877,7 +713,7 @@ export class World {
       else this.goTo(st.def.id);
       return;
     }
-    if (this.game.station && this.locked) {
+    if (this.game.station && this.controls.mouseLook) {
       this.tap();
       return;
     }
@@ -923,9 +759,9 @@ export class World {
    */
   startParade(): number {
     if (this.parade) return 0;
-    this.releaseMouse();
+    this.controls.releaseMouse();
     this.target = null;
-    this.keys.clear();
+    this.controls.clear();
     this.game.station = null;
 
     const scene = new THREE.Scene();
@@ -1353,115 +1189,20 @@ export class World {
   }
 
   get mouseLook() {
-    return this.locked;
+    return this.controls.mouseLook;
   }
 
   /** Classic FPS mouse-look. Esc gives the cursor back; opening the shop does too. */
   toggleMouseLook() {
-    if (this.locked) this.releaseMouse();
-    else this.grabMouse();
+    this.controls.toggleMouseLook();
   }
 
   grabMouse() {
-    if (this.locked) return;
-    if (SOFT_LOCK) {
-      this.softGrab();
-      return;
-    }
-    // Chrome refuses a re-lock for a moment after Esc; that is fine, just not worth an error
-    try {
-      const result = this.canvas.requestPointerLock() as unknown;
-      if (result instanceof Promise) result.catch(() => {});
-    } catch {}
+    this.controls.grabMouse();
   }
 
   releaseMouse() {
-    if (this.soft) {
-      this.soft = null;
-      this.locked = false;
-      document.body.classList.remove('softlock');
-      this.overlay.dataset['locked'] = 'false';
-      void this.tauriWindow().then((t) => {
-        void t?.win.setCursorGrab(false);
-        void t?.win.setCursorVisible(true);
-      });
-      this.hooks.onRefresh();
-      return;
-    }
-    if (this.locked) document.exitPointerLock();
-  }
-
-  /** The Tauri window handle, loaded on first use; null outside Tauri. */
-  private tauriWindow() {
-    this.tauri ??= (async () => {
-      if (!('__TAURI_INTERNALS__' in window)) return null;
-      try {
-        const mod = await import('@tauri-apps/api/window');
-        return {
-          win: mod.getCurrentWindow() as unknown as TauriWindow,
-          LogicalPosition: mod.LogicalPosition,
-        };
-      } catch {
-        return null;
-      }
-    })();
-    return this.tauri;
-  }
-
-  private softGrab() {
-    const r = this.canvas.getBoundingClientRect();
-    this.soft = { x: r.left + r.width / 2, y: r.top + r.height / 2, warping: false, hidAt: 0 };
-    this.locked = true;
-    document.body.classList.add('softlock');
-    this.overlay.dataset['locked'] = 'true';
-    void this.tauriWindow().then((t) => {
-      void t?.win.setCursorVisible(false);
-      void t?.win.setCursorGrab(true);
-    });
-    this.hooks.onLocked();
-    this.hooks.onRefresh();
-  }
-
-  /** Mouse-look without pointer lock: deltas from the browser when it gives them, else from position. */
-  private softMove(e: PointerEvent) {
-    const s = this.soft!;
-    let dx = e.movementX;
-    let dy = e.movementY;
-    if (!dx && !dy && !s.warping) {
-      dx = e.clientX - s.x;
-      dy = e.clientY - s.y;
-    }
-    s.x = e.clientX;
-    s.y = e.clientY;
-    if (dx || dy) this.look(-dx * LOCKED_LOOK, -dy * LOCKED_LOOK);
-    // the webview may bring the OS cursor back as it sets its own; hide it again now and then
-    const now = performance.now();
-    if (now - s.hidAt > 1000) {
-      s.hidAt = now;
-      void this.tauriWindow().then((t) => void t?.win.setCursorVisible(false));
-    }
-    // keep the invisible cursor away from the window edges, or the deltas stop
-    const r = this.canvas.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    if (
-      !s.warping &&
-      (Math.abs(e.clientX - cx) > r.width / 4 || Math.abs(e.clientY - cy) > r.height / 4)
-    ) {
-      s.warping = true;
-      void this.tauriWindow().then(async (t) => {
-        if (t) {
-          try {
-            await t.win.setCursorPosition(new t.LogicalPosition(cx, cy));
-          } catch {}
-        }
-        if (this.soft) {
-          this.soft.x = cx;
-          this.soft.y = cy;
-          this.soft.warping = false;
-        }
-      });
-    }
+    this.controls.releaseMouse();
   }
 
   // ---------------------------------------------------------------- loop
@@ -1565,9 +1306,7 @@ export class World {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
-    for (const d of this.disposers) d();
-    if (this.soft) this.releaseMouse();
-    else if (this.locked) document.exitPointerLock();
+    this.controls.dispose();
     this.renderer.dispose();
   }
 
@@ -1669,15 +1408,7 @@ export class World {
   private updatePlayer(dt: number): Pose {
     const g = this.game;
     const speed = BASE_WALK_SPEED * g.walkMult;
-    const k = this.keys;
-    const fwd =
-      (k.has(this.binds.forward) || k.has('ArrowUp') ? 1 : 0) -
-      (k.has(this.binds.back) || k.has('ArrowDown') ? 1 : 0);
-    // while judging, left/right are thumbs down/up; walk forward or back to leave the lab
-    const strafe = g.card
-      ? 0
-      : (k.has(this.binds.right) ? 1 : 0) - (k.has(this.binds.left) ? 1 : 0);
-    const turn = g.card ? 0 : (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
+    const { fwd, strafe, turn } = this.controls.read(this.intent);
     if (turn) this.look(turn * TURN_SPEED * dt, 0);
 
     const before = this.pos.clone();
@@ -1686,13 +1417,9 @@ export class World {
       // forward is where the head points; strafing is at right angles to that
       const sin = Math.sin(this.yaw);
       const cos = Math.cos(this.yaw);
-      let mx = -sin * fwd + cos * strafe;
-      let mz = -cos * fwd - sin * strafe;
-      const len = Math.hypot(mx, mz);
-      mx /= len;
-      mz /= len;
-      this.pos.x += mx * speed * dt;
-      this.pos.z += mz * speed * dt;
+      // (a stick pushed halfway walks at half speed: fwd and strafe together are at most 1 long)
+      this.pos.x += (-sin * fwd + cos * strafe) * speed * dt;
+      this.pos.z += (-cos * fwd - sin * strafe) * speed * dt;
       this.target = null;
       this.targetStation = null;
       this.lookAssist = null;

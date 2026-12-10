@@ -31,7 +31,9 @@ import { fmt, fmtTime, money, setCurrency } from './game/format';
 import { Music, MusicMode } from './game/music';
 import { Game, GameEvent, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
 import { Sfx } from './game/sfx';
-import { BIND_LABELS, Binds, DEFAULT_BINDS, World } from './game/world';
+import { BIND_LABELS, Binds, DEFAULT_BINDS } from './game/controls';
+import { World } from './game/world';
+import { platform } from './platform';
 import { VERSION } from './version';
 
 interface Toast {
@@ -57,6 +59,18 @@ const WORKING: Record<StationId, string> = {
 };
 
 const MAX_AWAY_SECONDS = 3600;
+
+/** The hints are written for a keyboard; on a touch screen they talk about thumbs instead. */
+function forThumbs(hint: string): string {
+  return hint
+    .replace(' (press 1, click it, or WASD)', ' (tap it, or steer with your left thumb)')
+    .replace(/ \(press \d\)/g, ' (tap it)')
+    .replace(' Mash SPACE (or tap) to go faster.', ' Tap MASH to go faster.')
+    .replace(
+      '🖱️ Click the world to look around with the mouse. WASD to walk · Tab for the shop.',
+      '👆 Left thumb walks, right thumb looks around. Tap the floor or a station to walk there.',
+    );
+}
 
 /** Everyone on the project, in order of appearance. It is a small team. */
 /** the index of the credits' waltz in the synth's style list */
@@ -135,7 +149,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               🏆 {{ game.achieved.size }}/{{ achievements.length }} <kbd>T</kbd>
             </button>
             <button
-              class="tool"
+              class="tool for-keys"
               [class.on]="mouseLook()"
               (click)="toggleMouseLook()"
               title="Mouse look (M)"
@@ -180,8 +194,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 [title]="linkTitle(s.id)"
               >
                 <span class="row">
-                  <span class="arrow">{{ carrier(s.id) }}</span
-                  ><b>{{ linkRate(s.id) }}</b>
+                  <span class="arrow">{{ carrier(s.id) }}</span><b>{{ linkRate(s.id) }}</b>
                 </span>
                 <span class="row stock"
                   >📦 {{ fmt(s.id === 'code' ? game.desk : game.outbox) }}
@@ -595,9 +608,13 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             }
           }
         </section>
-        <footer>
+        <footer class="for-keys">
           Auto-saves. Tab opens and closes this shop · click the world to grab the mouse · WASD walk
           · 1-4 auto-walk · space to mash.
+        </footer>
+        <footer class="for-touch">
+          Auto-saves. Left thumb walks · right thumb looks · tap the floor or a station to walk
+          there.
         </footer>
       </aside>
 
@@ -624,7 +641,11 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               smarter models, bolt cybernetics onto your body, move out of the garage, and scale up
               until you are shipping <b>millions of apps per minute</b>.
             </p>
-            <p class="keys">
+            <p class="keys for-touch">
+              Left thumb walks · right thumb looks around · tap the floor or a station to walk there
+              · tap <b>MASH</b> to work harder · 🛒 opens the shop
+            </p>
+            <p class="keys for-keys">
               Click the world to grab the mouse and look around · <kbd>W</kbd><kbd>A</kbd
               ><kbd>S</kbd><kbd>D</kbd> walk · <kbd>Esc</kbd> frees the cursor for the shop ·
               <kbd>1</kbd>-<kbd>4</kbd> or click a station to auto-walk there · <kbd>space</kbd> to
@@ -663,8 +684,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             <div class="stats">
               @for (st of finalStats(); track st[0]) {
                 <div>
-                  <b>{{ st[1] }}</b
-                  ><small>{{ st[0] }}</small>
+                  <b>{{ st[1] }}</b><small>{{ st[0] }}</small>
                 </div>
               }
             </div>
@@ -730,25 +750,40 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 Track <small>the ambient recording</small>
               </button>
             </div>
-            <h3>
-              Keys <small>click one, then press the key you want</small>
-              <button class="link" (click)="resetBinds()">reset</button>
-            </h3>
-            <div class="binds">
-              @for (k of bindNames; track k) {
-                <span>{{ bindLabels[k] }}</span>
-                <button
-                  class="key"
-                  [class.listening]="rebinding() === k"
-                  (click)="rebinding.set(k)"
-                >
-                  {{ rebinding() === k ? 'press a key…' : keyName(binds()[k]) }}
-                </button>
-              }
+            <h3>Look speed <small>mouse-look and thumb-look</small></h3>
+            <div class="slider">
+              <span class="mute">👀</span>
+              <input
+                type="range"
+                min="25"
+                max="250"
+                step="5"
+                [value]="lookSpeed()"
+                (input)="setLookSpeed($event)"
+              />
+              <b>{{ lookSpeed() }}%</b>
             </div>
-            <small
-              >Esc, the arrow keys and 1-4 always work. Clicking the world grabs the mouse.</small
-            >
+            @if (!mobile) {
+              <h3>
+                Keys <small>click one, then press the key you want</small>
+                <button class="link" (click)="resetBinds()">reset</button>
+              </h3>
+              <div class="binds">
+                @for (k of bindNames; track k) {
+                  <span>{{ bindLabels[k] }}</span>
+                  <button
+                    class="key"
+                    [class.listening]="rebinding() === k"
+                    (click)="rebinding.set(k)"
+                  >
+                    {{ rebinding() === k ? 'press a key…' : keyName(binds()[k]) }}
+                  </button>
+                }
+              </div>
+              <small
+                >Esc, the arrow keys and 1-4 always work. Clicking the world grabs the mouse.</small
+              >
+            }
             <br />
             <small class="perf">Vibe Tycoon v{{ version }} · {{ perf() }}</small>
             <h3>Start over <small>wipes the save, trophies and all</small></h3>
@@ -758,7 +793,9 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             <br />
             <button class="go" (click)="showSettings.set(false)">Done</button>
             <br />
-            <button class="go ghost quit" (click)="quit()">Quit game ⏻</button>
+            @if (canQuit) {
+              <button class="go ghost quit" (click)="quit()">Quit game ⏻</button>
+            }
           </div>
         </div>
       }
@@ -833,8 +870,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             <div class="stats">
               @for (st of finalStats(); track st[0]) {
                 <div>
-                  <b>{{ st[1] }}</b
-                  ><small>{{ st[0] }}</small>
+                  <b>{{ st[1] }}</b><small>{{ st[0] }}</small>
                 </div>
               }
             </div>
@@ -884,6 +920,11 @@ export class App implements OnDestroy {
   protected readonly musicVol = signal(35);
   protected readonly musicMuted = signal(false);
   protected readonly musicMode = signal<MusicMode>('synth');
+  /** how fast the view turns under the mouse or a thumb, as a percentage of the default */
+  protected readonly lookSpeed = signal(100);
+  /** phone and tablet apps have no keyboard to explain and no window to close */
+  protected readonly canQuit = platform.canQuit;
+  protected readonly mobile = platform.mobile;
   protected readonly binds = signal<Binds>({ ...DEFAULT_BINDS });
   /** which action is waiting for a key press in the settings menu */
   protected readonly rebinding = signal<keyof Binds | null>(null);
@@ -965,7 +1006,7 @@ export class App implements OnDestroy {
           this.music.setScene(c.coder + c.tester + c.drone, this.game.tier);
           // each HQ has its own tune; the credits have theirs
           this.music.setStyle(this.credit() !== null ? CREDITS_TUNE : this.game.venue);
-          this.paceHint(this.hint());
+          this.paceHint(this.world?.input.touch ? forThumbs(this.hint()) : this.hint());
         },
         // clicking back into the world means "I'm playing": put every panel away
         onLocked: () => this.closeMenus(),
@@ -989,7 +1030,9 @@ export class App implements OnDestroy {
     window.addEventListener('pagehide', this.save);
     window.addEventListener('keydown', this.onKey);
     document.addEventListener('visibilitychange', this.save);
+    this.stopBack = platform.onBack(() => this.back());
   }
+  private stopBack = () => {};
 
   private readonly onKey = (e: KeyboardEvent) => {
     // the settings menu is waiting for a key to bind
@@ -1024,26 +1067,27 @@ export class App implements OnDestroy {
       if (this.showTrophies()) this.showTrophies.set(false);
       else this.openTrophies();
     } else if (e.code === 'Escape') {
-      if (this.showSettings()) this.showSettings.set(false);
-      else if (this.showTrophies()) this.showTrophies.set(false);
-      else if (this.showWin()) this.showWin.set(false);
-      else if (this.shopOpen() && !this.mouseLook()) this.toggleShop();
-      else if (
-        !this.mouseLook() &&
-        !this.consoleOpen() &&
-        !this.showIntro() &&
-        !this.showWin() &&
-        !this.quitScreen()
-      )
-        this.openSettings();
+      this.back();
     }
   };
+
+  /** Esc, or a phone's back button: close whatever is open, or open Settings if nothing is. */
+  private back() {
+    if (this.consoleOpen()) this.toggleConsole();
+    else if (this.showSettings()) this.showSettings.set(false);
+    else if (this.showTrophies()) this.showTrophies.set(false);
+    else if (this.showWin()) this.showWin.set(false);
+    else if (this.shopOpen() && !this.mouseLook()) this.toggleShop();
+    else if (!this.mouseLook() && !this.showIntro() && !this.showWin() && !this.quitScreen())
+      this.openSettings();
+  }
 
   ngOnDestroy() {
     this.timers.forEach(clearInterval);
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('pagehide', this.save);
     document.removeEventListener('visibilitychange', this.save);
+    this.stopBack();
     this.world?.dispose();
   }
 
@@ -1457,6 +1501,8 @@ export class App implements OnDestroy {
       if (typeof d.musicVol === 'number') this.musicVol.set(d.musicVol);
       if (typeof d.musicMuted === 'boolean') this.musicMuted.set(d.musicMuted);
       if (d.musicMode === 'synth' || d.musicMode === 'track') this.musicMode.set(d.musicMode);
+      if (typeof d.lookSpeed === 'number')
+        this.lookSpeed.set(Math.min(250, Math.max(25, d.lookSpeed)));
       if (d.binds && typeof d.binds === 'object') this.binds.set({ ...DEFAULT_BINDS, ...d.binds });
     } catch {}
     this.applySettings();
@@ -1467,7 +1513,10 @@ export class App implements OnDestroy {
     this.sfx.setVolume(this.sfxMuted() ? 0 : this.sfxVol() / 100);
     this.music.setMode(this.musicMode());
     this.music.setVolume(this.musicMuted() ? 0 : this.musicVol() / 100);
-    if (this.world) this.world.binds = this.binds();
+    if (this.world) {
+      this.world.input.binds = this.binds();
+      this.world.input.sensitivity = this.lookSpeed() / 100;
+    }
     try {
       localStorage.setItem(
         SETTINGS_KEY,
@@ -1478,6 +1527,7 @@ export class App implements OnDestroy {
           musicVol: this.musicVol(),
           musicMuted: this.musicMuted(),
           musicMode: this.musicMode(),
+          lookSpeed: this.lookSpeed(),
           binds: this.binds(),
         }),
       );
@@ -1490,6 +1540,11 @@ export class App implements OnDestroy {
     (which === 'sfx' ? this.sfxMuted : this.musicMuted).set(false);
     this.applySettings();
     if (which === 'sfx') this.sfx.clack();
+  }
+
+  protected setLookSpeed(e: Event) {
+    this.lookSpeed.set(Number((e.target as HTMLInputElement).value));
+    this.applySettings();
   }
 
   protected toggleMuted(which: 'sfx' | 'music') {
@@ -1570,15 +1625,8 @@ export class App implements OnDestroy {
     this.save();
     this.showSettings.set(false);
     this.world?.releaseMouse();
-    if ('__TAURI_INTERNALS__' in window) {
-      try {
-        const { getCurrentWindow } = await import('@tauri-apps/api/window');
-        await getCurrentWindow().close();
-      } catch {}
-    }
-    window.close();
-    // still here: the window stayed open
-    setTimeout(() => this.quitScreen.set(true), 150);
+    // still here afterwards: the window stayed open
+    if (!(await platform.quit())) this.quitScreen.set(true);
   }
 
   protected resume() {
