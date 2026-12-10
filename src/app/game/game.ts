@@ -105,6 +105,11 @@ export const SAVE_KEY = 'vibe-tycoon-save-v1';
  * tiers move a limited number of apps per second between them; anything beyond that only
  * moves when the player carries it on their laptop.
  */
+/** the bots that walk in the parade: everything you can hire except GPU racks */
+export type BotKind = Exclude<ProducerId, 'rack'>;
+export const BOT_KINDS: BotKind[] = ['coder', 'tester', 'drone'];
+export type Hired = Record<BotKind, number>;
+
 export class Game {
   cash = 0;
   lifetime = 0;
@@ -121,6 +126,11 @@ export class Game {
   apps = 0;
   time = 0;
   counts: Record<ProducerId, number> = { coder: 0, tester: 0, drone: 0, rack: 0 };
+  /**
+   * Every bot you ever bought, by the HQ you bought it in. The bots stay behind on moving day, so
+   * `counts` forgets them; this does not, and the credits parade marches exactly this roster.
+   */
+  hired: Hired[] = VENUES.map(() => ({ coder: 0, tester: 0, drone: 0 }));
   tier = 0;
   /** seconds of progress toward MODELS[tier + 1], when a training run has been paid for */
   training: number | null = null;
@@ -676,9 +686,10 @@ export class Game {
         this.moveIn(this.venue + 1);
         return `moving to ${VENUES[this.venue].name}, rent-free.`;
       case 'monkeybusiness':
-        this.counts.coder += 25;
-        this.counts.tester += 25;
-        this.counts.drone += 25;
+        for (const id of BOT_KINDS) {
+          this.counts[id] += 25;
+          this.hired[this.venue][id] += 25;
+        }
         return '+25 monkeys, gremlins and drones. HR has questions.';
       case 'bigbrain':
         if (!this.nextModel) return 'it is already as smart as it gets.';
@@ -765,6 +776,7 @@ export class Game {
     if (n < 1 || cost > this.cash || this.counts[id] + n > this.cap(id)) return false;
     this.cash -= cost;
     this.counts[id] += n;
+    if (id !== 'rack') this.hired[this.venue][id] += n;
     this.events.push({ kind: 'buy' });
     return true;
   }
@@ -878,6 +890,7 @@ export class Game {
       apps: this.apps,
       time: this.time,
       counts: this.counts,
+      hired: this.hired,
       tier: this.tier,
       training: this.training,
       owned: [...this.owned],
@@ -918,6 +931,12 @@ export class Game {
       this.time = num(d.time);
       for (const k of Object.keys(this.counts) as ProducerId[])
         this.counts[k] = Math.max(0, Math.floor(num(d.counts?.[k])));
+      // a save from before purchases were recorded: all we know is who is on the floor right now
+      this.hired = VENUES.map((_, v) => {
+        const from = Array.isArray(d.hired) ? d.hired[v] : v === this.venue ? this.counts : null;
+        const bots = (k: BotKind) => Math.max(0, Math.floor(num(from?.[k])));
+        return { coder: bots('coder'), tester: bots('tester'), drone: bots('drone') };
+      });
       this.tier = idx(d.tier, MODELS.length - 1);
       this.training = d.training === null || d.training === undefined ? null : num(d.training);
       this.owned = new Set(

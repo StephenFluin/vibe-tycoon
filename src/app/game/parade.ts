@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { Game } from './game';
-import { ball, box, clamp, cone, cyl, disposeTree, mat } from './helpers';
+import { VENUES } from './content';
+import { BotKind, Game } from './game';
+import { ball, box, cone, cyl, disposeTree, mat } from './helpers';
 import { PlayerRig } from './player';
 import {
   BOT_PALETTES,
@@ -14,7 +15,60 @@ import {
   testerBot,
 } from './props';
 
-type BotKind = 'coder' | 'tester' | 'drone';
+/** how long the walk past the camera takes, in seconds, however many are walking */
+const WALK = 34;
+/** the path a banner takes up ahead of its HQ's bots, and the space after each block of one kind */
+const BANNER_ROOM = 7;
+const BLOCK_GAP = 3;
+
+/** the marching order within an HQ: builder, hover height, where a party hat sits, what to call them */
+const ROSTER: {
+  kind: BotKind;
+  make: (p: BotPalette) => Prop;
+  y: number;
+  hatY: number;
+  one: string;
+  many: string;
+}[] = [
+  { kind: 'coder', make: coderBot, y: 0, hatY: 1.28, one: 'code monkey', many: 'code monkeys' },
+  { kind: 'tester', make: testerBot, y: 0, hatY: 1.0, one: 'test gremlin', many: 'test gremlins' },
+  { kind: 'drone', make: droneBot, y: 3, hatY: 0.3, one: 'drone', many: 'drones' },
+];
+
+/** The banner carried ahead of an HQ's bots: its name and the head-count, on two poles. */
+function banner(title: string, roster: string): THREE.Group {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff8e7';
+  g.fillRect(0, 0, 1024, 256);
+  g.strokeStyle = '#e8590c';
+  g.lineWidth = 14;
+  g.strokeRect(7, 7, 1010, 242);
+  g.textAlign = 'center';
+  g.fillStyle = '#1b1b2f';
+  g.font = '800 104px system-ui, sans-serif';
+  g.fillText(title, 512, 128, 960);
+  g.fillStyle = '#5c5f77';
+  g.font = '600 52px system-ui, sans-serif';
+  g.fillText(roster, 512, 208, 960);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const cloth = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.4, 1.1),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }),
+  );
+  cloth.position.y = 5.2;
+  const pole = mat(0x6d4c2f);
+  const sign = new THREE.Group();
+  sign.add(
+    cloth,
+    cyl(0.05, 0.05, 5.8, pole, -2.25, 2.9, 0, 6),
+    cyl(0.05, 0.05, 5.8, pole, 2.25, 2.9, 0, 6),
+  );
+  return sign;
+}
 
 /**
  * A block of identical marchers in the credits, drawn with instancing: one draw call per body part
@@ -29,6 +83,10 @@ interface Herd {
   x0: number;
   /** hover height for drones, 0 for walkers */
   y: number;
+  /** how many march side by side, how far apart the ranks are, and how far apart the files */
+  cols: number;
+  gap: number;
+  lane: number;
   scale: Float32Array;
   bob: Float32Array;
 }
@@ -226,28 +284,50 @@ export class Parade {
       scene.add(c);
     }
 
-    // the parade: everyone you own, five abreast, in the order you hired them. The head-count is
-    // exact: each kind is one instanced herd, so a thousand monkeys cost the same draw calls as one.
+    // the parade: every bot you ever bought, HQ by HQ in the order you moved through them, each
+    // block in the colours that HQ's bots wore, behind a banner naming the place. Each kind is one
+    // instanced herd, so a thousand monkeys cost the same draw calls as one.
     const group = new THREE.Group();
     const marchers: { prop: Prop; y: number; bob: number }[] = [];
     const herds: Herd[] = [];
-    const counts = game.counts;
-    const roster: [(p: BotPalette) => Prop, BotKind, number, number, number][] = [
-      [coderBot, 'coder', Math.floor(counts.coder), 0, 1.28],
-      [testerBot, 'tester', Math.floor(counts.tester), 0, 1.0],
-      [droneBot, 'drone', Math.floor(counts.drone), 3, 0.3],
-    ];
-    let rank = 0;
-    const RANK = 1.5;
+    const stages = game.hired
+      .map((bought, venue) => ({
+        venue,
+        blocks: ROSTER.map((r) => ({ ...r, n: Math.floor(bought[r.kind]) })).filter((r) => r.n > 0),
+      }))
+      .filter((stage) => stage.blocks.length);
+    // a bigger roster marches more abreast and closer together, so the pace stays a walk
+    const lengthAt = (abreast: number, gap: number) =>
+      stages.reduce(
+        (sum, stage) =>
+          sum +
+          BANNER_ROOM +
+          stage.blocks.reduce((l, r) => l + (Math.ceil(r.n / abreast) - 1) * gap + BLOCK_GAP, 0),
+        0,
+      );
+    let abreast = 5;
+    while (abreast < 12 && lengthAt(abreast, 1.5) > WALK * 4.5) abreast++;
+    const gap = lengthAt(abreast, 1.5) > WALK * 4.5 ? 1.1 : 1.5;
+    const lane = abreast > 7 ? 0.9 : 1.1;
     let x = -14;
-    for (const [make, kind, n, y, hatY] of roster) {
-      if (n <= 0) continue;
-      const herd = this.buildHerd(make, kind, n, y, hatY, x, rank);
-      group.add(herd.root);
-      herds.push(herd);
-      x -= Math.floor(n / 5) * RANK + 4;
-      rank += Math.ceil(n / 5) + 1;
+    for (const stage of stages) {
+      const palette = BOT_PALETTES[stage.venue % BOT_PALETTES.length];
+      const sign = banner(
+        VENUES[stage.venue].name,
+        stage.blocks.map((r) => `${r.n} ${r.n === 1 ? r.one : r.many}`).join('  ·  '),
+      );
+      sign.position.x = x - BANNER_ROOM / 2 + 1;
+      group.add(sign);
+      marchers.push({ prop: { group: sign, update: () => {} }, y: 0, bob: 0 });
+      x -= BANNER_ROOM;
+      for (const r of stage.blocks) {
+        const herd = this.buildHerd(r.make, palette, r.n, r.y, r.hatY, x, abreast, gap, lane);
+        group.add(herd.root);
+        herds.push(herd);
+        x -= (Math.ceil(r.n / abreast) - 1) * gap + BLOCK_GAP;
+      }
     }
+    x -= 2;
     const place = (make: () => Prop, y: number, scale = 1) => {
       const prop = make();
       prop.group.position.set(x, y, 0);
@@ -282,9 +362,9 @@ export class Parade {
     camera.position.set(0, 2.4, 11);
     camera.lookAt(0, 1.6, -4);
 
-    // everyone passes the camera once; pace the walk so it lasts about half a minute
-    const length = 14 - x;
-    const speed = clamp(length / 34, 2.2, 7);
+    // everyone passes the camera once, and the walk always lasts the same half a minute: a short
+    // roster strolls, a long one hurries (the last marcher leaves the frame at x = 16)
+    const speed = (16 - x) / WALK;
     this.scene = scene;
     this.camera = camera;
     this.marchers = marchers;
@@ -293,7 +373,7 @@ export class Parade {
     this.speed = speed;
     this.falls = foamTex;
     this.mist = mistGeo;
-    this.duration = (length + 14) / speed;
+    this.duration = WALK;
   }
 
   update(dt: number, t: number) {
@@ -321,41 +401,32 @@ export class Parade {
   }
 
   /**
-   * One kind of bot, n of them, as instanced meshes. The prototype prop is built once in the
-   * default colours; each part becomes an InstancedMesh whose instance colours follow the HQ
-   * palette of its rank, so the ranks still come out as a rainbow.
+   * One kind of bot from one HQ, n of them, as instanced meshes. The prototype prop is built once
+   * in that HQ's colours and each of its parts becomes an InstancedMesh.
    */
   private buildHerd(
     make: (p: BotPalette) => Prop,
-    kind: BotKind,
+    palette: BotPalette,
     n: number,
     y: number,
     hatY: number,
     x0: number,
-    rank0: number,
+    abreast: number,
+    gap: number,
+    lane: number,
   ): Herd {
     const HATS = [0xff6b6b, 0xffd43b, 0x4dabf7, 0xcc5de8, 0x51cf66];
     const root = new THREE.Group();
-    const proto = make(BOT_PALETTES[2]);
+    const proto = make(palette);
     proto.group.updateMatrixWorld(true);
-    const slots = BOT_PALETTES[2][kind] as number[];
-    const lookOf = (i: number) => BOT_PALETTES[(rank0 + Math.floor(i / 5)) % BOT_PALETTES.length];
     const parts: Herd['parts'] = [];
     const color = new THREE.Color();
     proto.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
-      const src = m.material as THREE.MeshStandardMaterial;
-      const base = src.color ? src.color.getHex() : 0xffffff;
-      const slot = slots.indexOf(base);
-      const mat = src.clone();
-      if (mat.color) mat.color.setHex(0xffffff);
-      const mesh = new THREE.InstancedMesh(m.geometry, mat, n);
+      const mesh = new THREE.InstancedMesh(m.geometry, m.material, n);
       mesh.castShadow = false;
       mesh.frustumCulled = false;
-      for (let i = 0; i < n; i++) {
-        mesh.setColorAt(i, color.setHex(slot >= 0 ? (lookOf(i)[kind] as number[])[slot] : base));
-      }
       parts.push({ mesh, local: m.matrixWorld.clone() });
       root.add(mesh);
     });
@@ -371,7 +442,7 @@ export class Parade {
       );
       mesh.castShadow = false;
       mesh.frustumCulled = false;
-      who.forEach((i, k) => mesh.setColorAt(k, color.setHex(HATS[(i + rank0) % HATS.length])));
+      who.forEach((i, k) => mesh.setColorAt(k, color.setHex(HATS[i % HATS.length])));
       const local = new THREE.Matrix4()
         .makeTranslation(0.12, hatY, 0)
         .multiply(new THREE.Matrix4().makeRotationZ(-0.35))
@@ -385,7 +456,8 @@ export class Parade {
       scale[i] = 0.9 + Math.random() * 0.25;
       bob[i] = Math.random() * 6;
     }
-    const herd: Herd = { root, parts, hats, n, x0, y, scale, bob };
+    const cols = Math.min(abreast, n);
+    const herd: Herd = { root, parts, hats, n, x0, y, cols, gap, lane, scale, bob };
     this.marchHerd(herd, 0, 0);
     return herd;
   }
@@ -397,7 +469,7 @@ export class Parade {
   private readonly herdQuat = new THREE.Quaternion();
   private readonly herdEuler = new THREE.Euler();
 
-  /** Places every instance of a herd for this frame: ranks of five, a bob or a hop, a little sway. */
+  /** Places every instance of a herd for this frame: in ranks, a bob or a hop, a little sway. */
   private marchHerd(h: Herd, travel: number, t: number) {
     const {
       herdMatrix: m,
@@ -409,14 +481,14 @@ export class Parade {
     } = this;
     let hat = 0;
     for (let i = 0; i < h.n; i++) {
-      const col = i % 5;
-      const row = Math.floor(i / 5);
-      const x = h.x0 - row * 1.5 + travel;
+      const col = i % h.cols;
+      const row = Math.floor(i / h.cols);
+      const x = h.x0 - row * h.gap + travel;
       const y =
         h.y > 0
           ? h.y + (col % 2) * 0.6 + Math.sin(t * 2 + h.bob[i]) * 0.25
           : Math.abs(Math.sin(t * 5 + h.bob[i])) * 0.05;
-      p.set(x, y, (col - 2) * 1.1);
+      p.set(x, y, (col - (h.cols - 1) / 2) * h.lane);
       s.setScalar(h.scale[i]);
       e.set(0, Math.PI / 2, Math.sin(t * 2.5 + h.bob[i]) * 0.05);
       q.setFromEuler(e);
