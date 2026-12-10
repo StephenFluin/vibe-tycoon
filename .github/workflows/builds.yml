@@ -19,6 +19,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # a universal app is both kinds of Mac in one, so Rust needs both targets
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: platforms/tauri
       # With the secrets: Developer ID signed and notarized, opens with a double-click.
       # Without: ad-hoc signed, opens after one trip to System Settings (HOW-TO-OPEN-ON-MAC.txt).
       - run: npm run build:mac
@@ -33,7 +38,6 @@ jobs:
           name: vibe-tycoon-mac
           path: |
             release/*.dmg
-            release/*.zip
             release/HOW-TO-OPEN-ON-MAC.txt
           if-no-files-found: error
 
@@ -46,6 +50,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: platforms/tauri
       - run: npm run build:windows
       - uses: actions/upload-artifact@v4
         with:
@@ -62,10 +69,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # what the system webview and the packagers need (docs/BUILDING.md has the same list)
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: platforms/tauri
       - run: npm run build:linux
-        env:
-          # "Name <address>" for the .deb; set it as a repository variable, or get only the AppImage
-          VIBE_MAINTAINER: ${{ vars.VIBE_MAINTAINER }}
       - uses: actions/upload-artifact@v4
         with:
           name: vibe-tycoon-linux

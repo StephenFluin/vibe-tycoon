@@ -55,7 +55,7 @@ export interface CursorWindow {
 }
 
 /**
- * For webviews with no Pointer Lock API (WKWebView, so Tauri on macOS): hide the cursor, keep it
+ * For webviews that do not grant pointer lock (WKWebView, so Tauri on macOS): hide the cursor, keep it
  * grabbed and away from the window edges through the shell's own window API, and work the
  * movement out from where the pointer was last seen.
  */
@@ -148,5 +148,73 @@ export class SoftLockCursor implements CursorCapture {
     this.release();
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('keyup', this.onKeyUp);
+  }
+}
+
+/**
+ * For webviews that may or may not grant pointer lock (WebKitGTK, so Tauri on Linux): ask for the
+ * real thing, and if the first request is refused or simply never answered, use the other capture
+ * from then on. Once pointer lock has worked it is trusted for good: a browser refusing a re-lock
+ * right after Esc is not a reason to switch.
+ */
+export class FallbackCursor implements CursorCapture {
+  private current: CursorCapture;
+  private proven = false;
+  private waiting: ReturnType<typeof setTimeout> | undefined;
+  private readonly onError = () => this.fallBack();
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    private onChange: (locked: boolean) => void,
+    private other: (() => CursorCapture) | null,
+  ) {
+    this.current = new PointerLockCursor(canvas, (locked) => {
+      if (locked) this.settle(true);
+      this.onChange(locked);
+    });
+    document.addEventListener('pointerlockerror', this.onError);
+  }
+
+  get locked() {
+    return this.current.locked;
+  }
+
+  grab() {
+    if (this.current.locked) return;
+    this.current.grab();
+    if (this.other && !this.proven && this.waiting === undefined) {
+      this.waiting = setTimeout(() => this.fallBack(), 400);
+    }
+  }
+
+  release() {
+    this.settle(false);
+    this.current.release();
+  }
+
+  movement(e: PointerEvent) {
+    return this.current.movement(e);
+  }
+
+  dispose() {
+    this.settle(false);
+    this.current.dispose();
+    document.removeEventListener('pointerlockerror', this.onError);
+  }
+
+  /** the wait for an answer is over: pointer lock came through, or the player let go first */
+  private settle(worked: boolean) {
+    clearTimeout(this.waiting);
+    this.waiting = undefined;
+    if (worked) this.proven = true;
+  }
+
+  private fallBack() {
+    if (this.waiting === undefined || this.proven || !this.other) return;
+    this.settle(false);
+    this.current.dispose();
+    this.current = this.other();
+    this.other = null;
+    this.current.grab();
   }
 }

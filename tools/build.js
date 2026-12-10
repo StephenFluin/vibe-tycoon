@@ -1,17 +1,19 @@
 // One way to build everything: `node tools/build.js <target> [options]`, or `npm run build:<target>`.
 //
 //   web       the static site, in dist/vibe-tycoon/browser (what Firebase Hosting serves)
-//   linux     AppImage + .deb            (Electron)        build on Linux
-//   mac       universal .dmg + .zip      (Electron)        build on a Mac
-//   windows   installer + portable .exe  (Electron)        build on Windows
+//   linux     AppImage + .deb            (Tauri)           build on Linux
+//   mac       universal .app + .dmg      (Tauri)           build on a Mac
+//   windows   installer + bare .exe      (Tauri)           build on Windows
 //   android   .apk (or .aab with --release)  (Capacitor)   any OS with a JDK and the Android SDK
 //   ios       simulator build (or archive with --release)  (Capacitor)   build on a Mac
 //
 // Options:
-//   --shell tauri   mac / windows only: the lighter Tauri shell instead of Electron
+//   --shell electron   linux / mac / windows: the Electron shell (a bundled Chromium, ~130 MB)
+//                   instead of Tauri (the system's own webview, ~10 MB)
+//   --bundles a,b   linux with Tauri: which packages to make (default deb,appimage)
 //   --release       android / ios: a store build, signed with the keys in the environment
-//   --sign          mac: sign with the Developer ID in your keychain (CSC_LINK / CSC_NAME in the
-//                   environment switch this on by themselves); otherwise the app is ad-hoc signed
+//   --sign          mac: insist on a Developer ID (a certificate in the environment switches
+//                   signing on by itself); without one the app is ad-hoc signed
 //   --packaged      web: build with relative URLs, the way the shells load it
 //
 // Everything lands in release/ (ignored by git). docs/BUILDING.md has the long version.
@@ -21,9 +23,9 @@ const path = require('path');
 
 const TARGETS = {
   web: {},
-  linux: { host: 'linux', shells: ['electron'] },
-  mac: { host: 'darwin', shells: ['electron', 'tauri'] },
-  windows: { host: 'win32', shells: ['electron', 'tauri'] },
+  linux: { host: 'linux', shells: ['tauri', 'electron'] },
+  mac: { host: 'darwin', shells: ['tauri', 'electron'] },
+  windows: { host: 'win32', shells: ['tauri', 'electron'] },
   android: { shells: ['capacitor'] },
   ios: { host: 'darwin', shells: ['capacitor'] },
 };
@@ -54,6 +56,7 @@ const spec = TARGETS[target];
 const shell = option('--shell') ?? spec.shells?.[0];
 const release = flag('--release');
 const sign = flag('--sign');
+const bundles = option('--bundles');
 const packaged = flag('--packaged') || target !== 'web';
 if (spec.shells && !spec.shells.includes(shell)) {
   fail(`${target} builds with ${spec.shells.join(' or ')}, not ${shell}.`);
@@ -86,8 +89,8 @@ const run = (cmd, args, { env = {}, cwd = root, check = true } = {}) => {
 };
 /** Copies a build product into release/ under a name that says what it is. */
 const collect = (from, name) => {
-  if (!fs.existsSync(from))
-    return fail(`expected ${path.relative(root, from)}, but it is not there`);
+  if (!from || !fs.existsSync(from))
+    return fail(`expected ${from ? path.relative(root, from) : name}, but it is not there`);
   fs.mkdirSync(out, { recursive: true });
   fs.cpSync(from, path.join(out, name), { recursive: true, force: true });
   console.log(`  release/${name}`);
@@ -150,35 +153,74 @@ const builders = {
   },
 
   tauri() {
+    if (!run('cargo', ['--version'], { check: false })) {
+      fail('The Tauri shell needs Rust: install it from https://rustup.rs (docs/BUILDING.md).');
+    }
     const config = { version };
     const env = {};
     const args = ['tauri', 'build'];
     let adHoc = false;
     if (target === 'mac') {
       args.push('--target', 'universal-apple-darwin', '--bundles', 'app,dmg');
-      adHoc = !process.env.APPLE_SIGNING_IDENTITY && !process.env.APPLE_CERTIFICATE;
+      // the certificate may arrive under the names electron-builder uses; Tauri wants its own
+      const e = process.env;
+      if (e.CSC_LINK && !e.APPLE_CERTIFICATE) {
+        env.APPLE_CERTIFICATE = e.CSC_LINK;
+        env.APPLE_CERTIFICATE_PASSWORD = e.CSC_KEY_PASSWORD ?? '';
+      }
+      if (e.APPLE_APP_SPECIFIC_PASSWORD && !e.APPLE_PASSWORD) {
+        env.APPLE_PASSWORD = e.APPLE_APP_SPECIFIC_PASSWORD;
+      }
+      adHoc = !e.APPLE_SIGNING_IDENTITY && !e.APPLE_CERTIFICATE && !env.APPLE_CERTIFICATE;
+      if (adHoc && sign) {
+        fail(
+          '--sign needs a Developer ID: APPLE_SIGNING_IDENTITY (a certificate in your keychain)\n' +
+            '  or APPLE_CERTIFICATE + APPLE_CERTIFICATE_PASSWORD in the environment (docs/BUILDING.md).',
+        );
+      }
+      // No Developer ID: an unsigned app does not run at all on Apple Silicon, so sign it ad-hoc
       if (adHoc) config.bundle = { macOS: { signingIdentity: '-' } };
+      else if (!e.APPLE_ID && !e.APPLE_API_KEY) {
+        console.warn('! No Apple credentials in the environment: signed, but not notarized.');
+      }
       // Tauri lays the DMG window out by scripting Finder and waits for Finder to save it; on
       // recent macOS that wait can hang. CI=true skips the layout. DMG_LAYOUT=1 brings it back.
-      if (!process.env.DMG_LAYOUT) env.CI = 'true';
-    } else {
+      if (!e.DMG_LAYOUT) env.CI = 'true';
+    } else if (target === 'windows') {
       args.push('--bundles', 'nsis');
+    } else {
+      args.push('--bundles', bundles ?? 'deb,appimage');
     }
     run('npx', [...args, '--config', JSON.stringify(config), ...argv], { env });
-    const bundle = path.join(
+    const built = path.join(
       root,
       'platforms/tauri/target',
       target === 'mac' ? 'universal-apple-darwin' : '',
-      'release/bundle',
+      'release',
     );
+    const arch = { x64: 'x64', arm64: 'arm64' }[process.arch] ?? process.arch;
+    /** the one file with this extension in a bundle folder, if that kind of bundle was made */
+    const only = (kind, ext) => {
+      const dir = path.join(built, 'bundle', kind);
+      const file = fs.existsSync(dir) && fs.readdirSync(dir).find((f) => f.endsWith(ext));
+      return file ? path.join(dir, file) : null;
+    };
     if (target === 'mac') {
-      collect(path.join(bundle, 'macos', 'Vibe Tycoon.app'), 'Vibe Tycoon (Tauri).app');
-      const dmg = fs.readdirSync(path.join(bundle, 'dmg')).find((f) => f.endsWith('.dmg'));
-      collect(path.join(bundle, 'dmg', dmg), `Vibe-Tycoon-${version}-mac-tauri.dmg`);
-      checkMacApp(path.join(out, 'Vibe Tycoon (Tauri).app'), adHoc);
+      collect(path.join(built, 'bundle/macos/Vibe Tycoon.app'), 'Vibe Tycoon.app');
+      collect(only('dmg', '.dmg'), `Vibe-Tycoon-${version}-mac-universal.dmg`);
+      checkMacApp(path.join(out, 'Vibe Tycoon.app'), adHoc);
+    } else if (target === 'windows') {
+      collect(only('nsis', '.exe'), `Vibe-Tycoon-${version}-windows-${arch}-setup.exe`);
+      // the program on its own, for Steam or a zip: it needs the WebView2 runtime, which
+      // Windows 11 and an up-to-date Windows 10 already have
+      collect(path.join(built, 'vibe-tycoon.exe'), `Vibe-Tycoon-${version}-windows-${arch}.exe`);
     } else {
-      const exe = fs.readdirSync(path.join(bundle, 'nsis')).find((f) => f.endsWith('.exe'));
-      collect(path.join(bundle, 'nsis', exe), `Vibe-Tycoon-${version}-windows-tauri-setup.exe`);
+      const made = [
+        [only('appimage', '.AppImage'), 'AppImage'],
+        [only('deb', '.deb'), 'deb'],
+      ].filter(([file]) => file);
+      if (!made.length) fail('Tauri made no Linux package.');
+      for (const [file, ext] of made) collect(file, `Vibe-Tycoon-${version}-linux-${arch}.${ext}`);
     }
   },
 

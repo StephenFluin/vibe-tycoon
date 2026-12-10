@@ -10,9 +10,9 @@ npm run build:<target>
 | Target  | Command                 | Build it on           | You get (in `release/`)             | Shell     |
 | ------- | ----------------------- | --------------------- | ----------------------------------- | --------- |
 | Web     | `npm run build`         | anything              | `dist/vibe-tycoon/browser/`         | none      |
-| Linux   | `npm run build:linux`   | Linux                 | `.AppImage`, `.deb`                 | Electron  |
-| macOS   | `npm run build:mac`     | a Mac                 | universal `.dmg` and `.zip`         | Electron  |
-| Windows | `npm run build:windows` | Windows               | installer and portable `.exe`       | Electron  |
+| Linux   | `npm run build:linux`   | Linux                 | `.AppImage`, `.deb`                 | Tauri     |
+| macOS   | `npm run build:mac`     | a Mac                 | universal `.app` and `.dmg`         | Tauri     |
+| Windows | `npm run build:windows` | Windows               | installer and bare `.exe`           | Tauri     |
 | Android | `npm run build:android` | anything with the SDK | `.apk` (`.aab` with `--release`)    | Capacitor |
 | iOS     | `npm run build:ios`     | a Mac with Xcode      | simulator app (archive `--release`) | Capacitor |
 
@@ -37,10 +37,10 @@ time as the patch (`32.1.202612101530`). Bump major and minor by hand.
 ```
 src/app/game/        the game: economy, world, controls. Knows nothing about shells.
 src/app/platform/    the only code that knows which shell it is in (one file per shell)
-platforms/electron/  desktop shell: main.js and the packaging config
+platforms/tauri/     desktop shell (Linux, macOS, Windows): the system's own webview, in Rust
 platforms/android/   Android Studio project (Capacitor)
 platforms/ios/       Xcode project (Capacitor)
-platforms/tauri/     optional lighter desktop shell
+platforms/electron/  fallback desktop shell: a bundled Chromium
 capacitor.config.ts  points Capacitor at the two folders above
 tools/build.js       what `npm run build:*` runs
 .github/workflows/   builds.yml (all six targets), hosting.yml (the website)
@@ -62,7 +62,7 @@ runs the game in a browser at http://localhost:4200, which is where nearly all w
 npm run desktop
 ```
 
-builds it and opens it in the Electron window.
+opens it in the desktop (Tauri) window, reloading as you edit.
 
 ```bash
 npm run android
@@ -75,16 +75,42 @@ builds it and runs it on a connected phone or an emulator (`npm run ios` does th
 `npm run deploy` builds and publishes to Firebase Hosting (https://vibe-tycoon.web.app). Pushing to
 `main` does the same from GitHub.
 
-## Linux
+## Desktop: what you need
 
-`npm run build:linux` makes an AppImage. A `.deb` must name a maintainer with an email address,
-which is kept out of the repository: set it in the environment and you get the `.deb` too.
+The desktop shell is [Tauri](https://tauri.app): the game runs in the webview the operating system
+already has (WebKitGTK on Linux, WKWebView on macOS, WebView2 on Windows), so a download is about
+10 MB instead of the 130 MB a bundled Chromium costs. It needs Rust on the machine that builds:
 
 ```bash
-VIBE_MAINTAINER="Your Name <you@example.com>" npm run build:linux
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-On GitHub, set `VIBE_MAINTAINER` as a repository variable.
+Mouse-look is the one thing the three webviews do differently, and it is handled in one place
+(`src/app/platform/tauri.ts` and `cursor.ts`):
+
+| System  | How the mouse is captured                                                             |
+| ------- | ------------------------------------------------------------------------------------- |
+| Windows | real pointer lock                                                                     |
+| Linux   | real pointer lock (the shell grants the webview's request in `platforms/tauri/src`)   |
+| macOS   | WKWebView has no pointer lock: the cursor is hidden and frozen in place by the window |
+
+If pointer lock is ever refused, the game falls back to the macOS method by itself.
+
+## Linux
+
+Besides Rust, the build needs the webview's development files:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+```
+
+`npm run build:linux` makes a `.deb` and an AppImage. The `.deb` uses the WebKitGTK already on the
+system and is about 4 MB. The AppImage carries its own copy, so it is about 85 MB, and the first
+AppImage build downloads the packaging tools. To make only one:
+
+```bash
+npm run build:linux -- --bundles deb
+```
 
 ## macOS
 
@@ -92,6 +118,12 @@ On GitHub, set `VIBE_MAINTAINER` as a repository variable.
 app packaged on Linux has no code signature, and Apple Silicon Macs will not run unsigned code at
 all, so it shows up as "damaged". `npm run build:mac` now refuses to run anywhere else, always
 signs, and checks the result with `codesign --verify` before it calls the build done.
+
+A universal app needs both Mac targets in Rust, once:
+
+```bash
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+```
 
 There are two kinds of Mac build, and the difference is only what the person opening it has to do.
 
@@ -118,20 +150,21 @@ that. One-time setup:
    | `APPLE_TEAM_ID`               | ten characters, on the Membership page         |
 
 The next tagged build is signed and notarized. To do the same on your own Mac, with the
-certificate in your keychain and the three `APPLE_*` values in your environment:
+certificate in your keychain, put its name and the Apple values in your environment
+(`APPLE_PASSWORD` is the app-specific password):
 
 ```bash
-npm run build:mac -- --sign
+APPLE_SIGNING_IDENTITY="Developer ID Application: Your Name (TEAMID)" APPLE_ID=... APPLE_PASSWORD=... APPLE_TEAM_ID=... npm run build:mac -- --sign
 ```
 
 To check any `.app` yourself:
 
 ```bash
-codesign --verify --deep --strict --verbose=2 "release/mac-universal/Vibe Tycoon.app"
+codesign --verify --deep --strict --verbose=2 "release/Vibe Tycoon.app"
 ```
 
 ```bash
-spctl --assess --type execute --verbose "release/mac-universal/Vibe Tycoon.app"
+spctl --assess --type execute --verbose "release/Vibe Tycoon.app"
 ```
 
 The first must pass for the app to run at all. The second passes only for a notarized build.
@@ -141,8 +174,33 @@ other zip tools drop the symlinks inside it and break the signature.
 
 ## Windows
 
-`npm run build:windows` makes an installer and a portable `.exe`. They are unsigned, so SmartScreen
+`npm run build:windows` makes an installer and the bare `.exe`. They are unsigned, so SmartScreen
 shows "Windows protected your PC" the first time: More info → Run anyway.
+
+The game uses the WebView2 runtime, which Windows 11 and any up-to-date Windows 10 already have.
+The installer fetches it if it is missing; the bare `.exe` does not.
+
+## Steam
+
+Steam takes a folder of files per system, not an installer. Upload these as the depots:
+
+| System  | What to upload                             | Launch option |
+| ------- | ------------------------------------------ | ------------- |
+| Windows | `Vibe-Tycoon-<version>-windows-x64.exe`    | that `.exe`   |
+| macOS   | `Vibe Tycoon.app`                          | the `.app`    |
+| Linux   | `Vibe-Tycoon-<version>-linux-x64.AppImage` | that file     |
+
+Three things to know before shipping there, none of them tested yet:
+
+- **Windows:** add Steam's "WebView2" redistributable to the depot's install script, for the few
+  machines without it.
+- **Linux and Steam Deck:** Steam's Linux runtime has no WebKitGTK, which is why the depot is the
+  AppImage (it carries its own) and not the `.deb`. If that misbehaves on a Deck, the Electron shell
+  below is the safe choice for the Linux depot only.
+- **Overlay and achievements:** the Steam overlay draws on games that render with the graphics card
+  directly, and often cannot draw on a webview, with either shell. Steam achievements would need the
+  Steamworks SDK wired into `platforms/tauri/src/lib.rs` and a new method on the `Platform`
+  interface; nothing does that yet.
 
 ## Android
 
@@ -186,16 +244,17 @@ APPLE_TEAM_ID=XXXXXXXXXX npm run build:ios -- --release
 
 That leaves an `.xcarchive` in `release/`; open it in Xcode's Organizer to upload it.
 
-## The Tauri shell (optional)
+## The Electron shell (fallback)
 
-`platforms/tauri/` wraps the game in the operating system's own webview instead of a bundled
-Chromium: about 10 MB instead of 130 MB. Electron is the default because it behaves the same
-everywhere; Tauri is there if download size matters more.
+`platforms/electron/` wraps the game in a bundled Chromium instead of the system webview. It is
+about 130 MB instead of 10 MB, and in exchange behaves identically everywhere, with real pointer
+lock on all three systems. Use it if a system's webview lets you down:
 
 ```bash
-npm run build:mac -- --shell tauri
+npm run build:linux -- --shell electron
 ```
 
-It needs Rust (https://rustup.rs), works for `mac` and `windows`, and is not built by the GitHub
-workflow. Linux is not offered: its webview has no mouse capture and renders the game slowly.
-`npx tauri dev` runs it against the dev server.
+The same flag works for `mac` and `windows`, and `npm run desktop:electron` opens it while you
+work. The GitHub workflow does not build it. Its `.deb` must name a maintainer with an email
+address, which is kept out of the repository: set `VIBE_MAINTAINER="Your Name <you@example.com>"`
+in the environment, or you get the AppImage only.

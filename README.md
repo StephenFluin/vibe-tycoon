@@ -47,7 +47,7 @@ containers of 1M and monoliths of 1B. Progress saves to `localStorage` automatic
 | `src/app/game/player.ts`, `props.ts`     | The body-cam rig (and its implants), stations, bots, clutter                             |
 | `src/app/app.ts`                         | The HUD and shop                                                                         |
 | `src/app/platform/`                      | The only code that knows which shell it runs in: one file each for web, Electron…        |
-| `platforms/`                             | The shells themselves: Electron, Android, iOS (and optionally Tauri)                     |
+| `platforms/`                             | The shells themselves: Tauri (desktop), Android, iOS, and Electron as a fallback         |
 | `tools/balance.ts`                       | Headless playthroughs for tuning the pacing                                              |
 
 ## Balancing

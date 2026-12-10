@@ -1,4 +1,4 @@
-import { CursorCapture, CursorWindow, PointerLockCursor, SoftLockCursor } from './cursor';
+import { CursorCapture, CursorWindow, FallbackCursor, SoftLockCursor } from './cursor';
 import { WebPlatform } from './web';
 
 /** Tauri: the operating system's own webview, driven through @tauri-apps/api. */
@@ -7,10 +7,11 @@ export class TauriPlatform extends WebPlatform {
   private win?: Promise<CursorWindow | null>;
 
   override cursor(canvas: HTMLCanvasElement, onChange: (locked: boolean) => void): CursorCapture {
-    // WebView2 (Windows) has pointer lock; WKWebView (macOS) and WebKitGTK (Linux) do not
-    return 'requestPointerLock' in canvas && !/Mac|Linux/.test(navigator.userAgent)
-      ? new PointerLockCursor(canvas, onChange)
-      : new SoftLockCursor(canvas, onChange, this.cursorWindow());
+    const soft = () => new SoftLockCursor(canvas, onChange, this.cursorWindow());
+    // WKWebView (macOS) never grants pointer lock. WebView2 (Windows) does, and WebKitGTK (Linux)
+    // does where the shell allows it, so those ask for the real thing first.
+    if (!('requestPointerLock' in canvas) || /Mac/.test(navigator.userAgent)) return soft();
+    return new FallbackCursor(canvas, onChange, soft);
   }
 
   override async quit() {
