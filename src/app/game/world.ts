@@ -13,6 +13,7 @@ import {
   StationId,
   VENUES,
 } from './content';
+import { Footprint, footprints, pushOut, rect } from './collision';
 import { fmt, money } from './format';
 import { Game, GameEvent } from './game';
 import {
@@ -30,6 +31,7 @@ import {
   torus,
 } from './helpers';
 import { LaptopModel } from './laptop';
+import { findPath, Point } from './nav';
 import { AppMountain, WorkPile } from './piles';
 import { PlayerRig, Pose } from './player';
 import {
@@ -55,16 +57,7 @@ import {
   testerBot,
 } from './props';
 import { Sfx } from './sfx';
-import {
-  around,
-  Box,
-  buildVenue,
-  city,
-  CLUTTER_COLLIDERS,
-  loadingDock,
-  ROOM,
-  VenueScene,
-} from './venues';
+import { buildVenue, city, loadingDock, ROOM, VenueScene } from './venues';
 import { Viewmodel } from './viewmodel';
 
 /** Every rebindable key, as a KeyboardEvent.code. */
@@ -128,6 +121,8 @@ type BotKind = 'coder' | 'tester' | 'drone';
 interface Slot {
   prop: Prop;
   grow: number;
+  /** where it stands, if it stands anywhere (drones do not) */
+  footprint?: Footprint;
 }
 
 const SIGN_COLORS: Record<FixedStationId, string> = {
@@ -145,6 +140,7 @@ const MAX_RACKS_SHOWN = 14;
 const PARTICLES = 240;
 // the room's walls, less a shoulder: the same gap on every side, windows included
 const BOUNDS = { x: ROOM.x - 0.25, zMin: ROOM.zBack + 0.3, zMax: ROOM.zFront - 0.3 };
+const WALKABLE = { minX: -BOUNDS.x, maxX: BOUNDS.x, minZ: BOUNDS.zMin, maxZ: BOUNDS.zMax };
 const YOGA_R = 0.75;
 const WALL_LINES = [
   'Your fear of falling behind drives you back to work.',
@@ -240,6 +236,9 @@ export class World {
   private yaw = 0;
   private pitch = -0.05;
   private target: THREE.Vector3 | null = null;
+  /** the way to `target` round the furniture: the next waypoint is first */
+  private route: Point[] = [];
+  private replanIn = 0;
   private targetStation: StationRig | null = null;
   /** while auto-walking, turn the head toward where we're going (until the player looks around) */
   private steer = false;
@@ -264,16 +263,18 @@ export class World {
   private bodyRect: { x: number; y: number; w: number; h: number } | null = null;
   private implantKey = '';
   private marker: THREE.Mesh;
-  /** solid things: the stations and coffee machine always, plus whatever the venue adds */
-  private colliders: Box[] = [];
-  private baseColliders: Box[] = [];
-  /** the GPU racks along the back wall: solid, and they outlive a move */
-  private rackColliders: Box[] = [];
+  /**
+   * Everything solid right now. Rebuilt by `refreshColliders` from: the things that never move
+   * (stations, coffee machine, the founder's clutter), the venue's furniture, the racks, the bots
+   * standing at their posts, and the piles of work (whose footprints grow and shrink in place).
+   */
+  private colliders: Footprint[] = [];
+  private fixedColliders: Footprint[] = [];
 
   private stations: StationRig[] = [];
   private lab!: LabProp;
   private bots: Record<BotKind, Slot[]> = { coder: [], tester: [], drone: [] };
-  private racks: { prop: RackProp; grow: number }[] = [];
+  private racks: { prop: RackProp; grow: number; footprint: Footprint }[] = [];
   private countLabels!: Record<ProducerId, Label>;
   private vcProp: Prop;
   private coffee: CoffeeProp;
@@ -397,7 +398,9 @@ export class World {
     sun.shadow.normalBias = 0.02;
     sun.shadow.radius = 2;
     sun.shadow.blurSamples = 8;
-    this.scene.add(this.hemi, sun, sun.target, clutter());
+    const founderClutter = clutter();
+    this.scene.add(this.hemi, sun, sun.target, founderClutter);
+    this.fixedColliders.push(...footprints(founderClutter));
 
     // the world outside the office: ground, a city, and somewhere for shipped apps to pile up
     this.ground = new THREE.Mesh(
@@ -457,13 +460,7 @@ export class World {
     this.coffee.group.position.set(COFFEE_SPOT.x, 0, COFFEE_SPOT.z);
     this.coffee.group.rotation.y = 0.9;
     this.scene.add(this.coffee.group);
-    this.baseColliders.push({
-      minX: COFFEE_SPOT.x - 0.95,
-      maxX: COFFEE_SPOT.x + 0.95,
-      minZ: COFFEE_SPOT.z - 0.95,
-      maxZ: COFFEE_SPOT.z + 0.95,
-    });
-    this.baseColliders.push(...CLUTTER_COLLIDERS);
+    this.fixedColliders.push(...footprints(this.coffee.group));
 
     this.cat = roombaCat();
     this.cat.group.position.set(6, 0, 4);
@@ -592,12 +589,8 @@ export class World {
       this.scene.add(prop.group);
       if (def.id === 'lab') this.lab = prop as LabProp;
       const [hw, back, front] = footprints[def.id];
-      this.baseColliders.push({
-        minX: def.x - hw,
-        maxX: def.x + hw,
-        minZ: def.z - back,
-        maxZ: def.z + front,
-      });
+      // a station's footprint is tuned by hand: it decides how close you stand to work at it
+      this.fixedColliders.push(rect(def.x, def.z + (front - back) / 2, hw, (front + back) / 2));
 
       const sign = label(def.label, SIGN_COLORS[def.id], '#1b1b2f', 1.15);
       sign.sprite.position.set(def.x, def.id === 'ship' ? 5.0 : 4.3, def.z);
@@ -674,7 +667,7 @@ export class World {
     }
     const v = (this.venue = buildVenue(level));
     this.scene.add(v.group);
-    this.colliders = [...this.baseColliders, ...v.colliders, ...this.rackColliders];
+    this.refreshColliders();
     this.hemi.intensity = v.light.hemi;
     this.hemi.color.setHex(v.light.sky);
     this.hemi.groundColor.setHex(v.light.ground);
@@ -698,6 +691,16 @@ export class World {
     for (const c of this.clouds) {
       c.position.y = v.clouds[0] + (v.clouds[1] - v.clouds[0]) * (c.userData['height'] as number);
     }
+  }
+
+  private refreshColliders() {
+    this.colliders = [
+      ...this.fixedColliders,
+      ...(this.venue?.colliders ?? []),
+      ...Object.values(this.piles).map((p) => p.footprint),
+      ...this.racks.map((r) => r.footprint),
+      ...[...this.bots.coder, ...this.bots.tester].flatMap((b) => b.footprint ?? []),
+    ];
   }
 
   /** Moving day: fade to black, swap the scenery, walk in the front door of the new place. */
@@ -888,11 +891,17 @@ export class World {
   }
 
   private walkTo(point: THREE.Vector3, station: StationRig | null) {
-    this.target = point;
+    const route = findPath(this.pos, point, this.colliders, PLAYER_RADIUS, WALKABLE);
+    if (!route) return;
+    this.route = route;
+    // a click on a desk ends up beside the desk
+    const end = route[route.length - 1];
+    this.target = point.set(end.x, 0, end.z);
     this.targetStation = station;
     this.steer = true;
     this.lookAssist = null;
     this.stuckFor = 0;
+    this.replanIn = 0.5;
   }
 
   /** Auto-walk to a station (HUD chips, number keys and clicks use this). */
@@ -1689,12 +1698,23 @@ export class World {
       this.lookAssist = null;
       moving = true;
     } else if (this.target) {
-      const dx = this.target.x - this.pos.x;
-      const dz = this.target.z - this.pos.z;
+      // the piles grow and new hires appear while you walk: check the route still works
+      this.replanIn -= dt;
+      if (this.replanIn <= 0) {
+        this.replanIn = 0.5;
+        const route = findPath(this.pos, this.target, this.colliders, PLAYER_RADIUS, WALKABLE);
+        if (route) this.route = route;
+      }
+      const next = this.route[0] ?? this.target;
+      const dx = next.x - this.pos.x;
+      const dz = next.z - this.pos.z;
       const len = Math.hypot(dx, dz);
       if (len <= speed * dt) {
-        this.pos.copy(this.target);
-        this.arrive();
+        this.pos.x = next.x;
+        this.pos.z = next.z;
+        this.route.shift();
+        if (!this.route.length) this.arrive();
+        else moving = true;
       } else {
         this.pos.x += (dx / len) * speed * dt;
         this.pos.z += (dz / len) * speed * dt;
@@ -1787,24 +1807,7 @@ export class World {
 
   /** Push the player back out of anything solid. */
   private collide() {
-    this.pushOut(this.pos, PLAYER_RADIUS);
-  }
-
-  /** Push any round thing of radius r out of the furniture. */
-  private pushOut(p: THREE.Vector3, r: number) {
-    for (const c of this.colliders) {
-      if (p.x <= c.minX - r || p.x >= c.maxX + r || p.z <= c.minZ - r || p.z >= c.maxZ + r)
-        continue;
-      const left = p.x - (c.minX - r);
-      const right = c.maxX + r - p.x;
-      const back = p.z - (c.minZ - r);
-      const front = c.maxZ + r - p.z;
-      const min = Math.min(left, right, back, front);
-      if (min === left) p.x = c.minX - r;
-      else if (min === right) p.x = c.maxX + r;
-      else if (min === back) p.z = c.minZ - r;
-      else p.z = c.maxZ + r;
-    }
+    pushOut(this.pos, PLAYER_RADIUS, this.colliders);
   }
 
   private handleEvents() {
@@ -1936,8 +1939,18 @@ export class World {
         const prop = makers[kind]();
         prop.group.scale.setScalar(0.01);
         this.scene.add(prop.group);
-        slots.push({ prop, grow: 0 });
+        const slot: Slot = { prop, grow: 0 };
+        slots.push(slot);
         this.botHome(kind, slots.length - 1, home);
+        if (kind !== 'drone') {
+          // measure it at its post, full size, before it shrinks to pop in
+          prop.group.position.copy(home);
+          prop.group.scale.setScalar(0.85);
+          if (kind === 'coder') prop.group.rotation.y = -Math.PI / 2;
+          slot.footprint = footprints(prop.group)[0];
+          prop.group.scale.setScalar(0.01);
+          this.refreshColliders();
+        }
         // confetti for a new hire (but not for the whole staff when a save loads)
         if (this.t > 1) this.burst(home.x, home.y + 1, home.z, 10);
       }
@@ -1963,11 +1976,11 @@ export class World {
       const prop = gpuRack();
       const i = this.racks.length;
       prop.group.position.set(-10.5 + i * 1.75, 0, -10.2);
+      const [footprint] = footprints(prop.group);
       prop.group.scale.setScalar(0.01);
       this.scene.add(prop.group);
-      this.racks.push({ prop, grow: 0 });
-      this.rackColliders.push(around(-10.5 + i * 1.75, -10.2, 0.75, 0.55));
-      this.colliders.push(this.rackColliders[this.rackColliders.length - 1]);
+      this.racks.push({ prop, grow: 0, footprint });
+      this.refreshColliders();
     }
     for (const r of this.racks) {
       r.grow = damp(r.grow, 1, 6, dt);
@@ -2027,7 +2040,7 @@ export class World {
       const wasZ = cat.z;
       cat.x += (dx / d) * 1.3 * dt;
       cat.z += (dz / d) * 1.3 * dt;
-      this.pushOut(cat, 0.6);
+      pushOut(cat, 0.6, this.colliders);
       // bumped into something: lose interest and wander somewhere else
       if (Math.hypot(cat.x - wasX, cat.z - wasZ) < 1.3 * dt * 0.3) {
         this.catTarget.set(-9 + Math.random() * 21, 0, -1 + Math.random() * 7);
@@ -2079,22 +2092,13 @@ export class World {
       b.z = clamp(b.z, ROOM.zBack + YOGA_R, ROOM.zFront - YOGA_R);
       v.z *= -0.75;
     }
-    // furniture
-    for (const c of this.colliders) {
-      const r = YOGA_R;
-      if (b.x <= c.minX - r || b.x >= c.maxX + r || b.z <= c.minZ - r || b.z >= c.maxZ + r)
-        continue;
-      const left = b.x - (c.minX - r);
-      const right = c.maxX + r - b.x;
-      const back = b.z - (c.minZ - r);
-      const front = c.maxZ + r - b.z;
-      const min = Math.min(left, right, back, front);
-      if (min === left || min === right) {
-        b.x = min === left ? c.minX - r : c.maxX + r;
-        v.x *= -0.7;
-      } else {
-        b.z = min === back ? c.minZ - r : c.maxZ + r;
-        v.z *= -0.7;
+    // furniture: bounce off whatever it ran into
+    const n = pushOut(b, YOGA_R, this.colliders);
+    if (n) {
+      const into = v.x * n.x + v.z * n.z;
+      if (into < 0) {
+        v.x -= 1.7 * into * n.x;
+        v.z -= 1.7 * into * n.z;
       }
     }
     // roll in the direction of travel, and hop a little when booted

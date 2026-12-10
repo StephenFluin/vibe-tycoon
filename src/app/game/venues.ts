@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { footprints, Footprint, solid } from './collision';
 import { BULB_SPOT } from './content';
 import { ball, box, cone, cyl, glow, label, mat, torus } from './helpers';
 
@@ -31,31 +32,14 @@ export interface VenueScene {
   };
   /** colour of the ground outside */
   outside: number;
-  /** furniture you (and the ball, and the cat) cannot walk through */
-  colliders: Box[];
+  /** furniture you (and the ball, and the cat) cannot walk through: whatever was built `solid` */
+  colliders: Footprint[];
   /** elevated venues ship onto a giant deck instead of the driveway: a freight yard, or a sky-deck */
   dock: false | 'yard' | 'sky' | 'tron';
 }
 
-export interface Box {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-/** An axis-aligned box around something, from its centre and half-sizes. */
-export const around = (x: number, z: number, hx: number, hz = hx): Box => ({
-  minX: x - hx,
-  maxX: x + hx,
-  minZ: z - hz,
-  maxZ: z + hz,
-});
-
-/** The founder's own clutter follows them to every office. */
-export const CLUTTER_COLLIDERS: Box[] = [
-  around(-13.5, -9.5, 1.8, 0.9), // the whiteboard
-  around(14.2, 6.2, 0.7), // the pizza boxes
-];
+/** what each venue builder returns; `buildVenue` measures the solid things afterwards */
+type Venue = Omit<VenueScene, 'colliders'>;
 
 type Side = 'back' | 'front' | 'left' | 'right';
 interface Opening {
@@ -233,7 +217,8 @@ function lamp(
 
 function plant(x: number, z: number, scale = 1, droopy = false) {
   const p = new THREE.Group();
-  p.add(cyl(0.4, 0.3, 0.6, mat(0xe8590c), 0, 0.3, 0, 8));
+  // the pot is what you bump into; the leaves brush past
+  p.add(solid(cyl(0.4, 0.3, 0.6, mat(0xe8590c), 0, 0.3, 0, 8), { round: true, pad: 0.1 }));
   for (let i = 0; i < 6; i++) {
     const leaf = cone(
       0.2,
@@ -255,7 +240,7 @@ function plant(x: number, z: number, scale = 1, droopy = false) {
 
 // ------------------------------------------------------------------ 0: mom's garage
 
-function garage(): VenueScene {
+function garage(): Venue {
   const g = new THREE.Group();
   const H = 5.6;
   floor(
@@ -362,10 +347,12 @@ function garage(): VenueScene {
   peg.position.set(-ROOM.x + 0.1, 2.6, 2);
   g.add(quiet(peg));
   // shelves of mystery boxes
+  const shelves = solid(new THREE.Group());
+  g.add(shelves);
   for (let s = 0; s < 3; s++) {
-    g.add(box(6, 0.1, 1, mat(0x8a6a45), -12, 1 + s * 1.3, ROOM.zFront - 0.6));
+    shelves.add(box(6, 0.1, 1, mat(0x8a6a45), -12, 1 + s * 1.3, ROOM.zFront - 0.6));
     for (let i = 0; i < 5; i++) {
-      g.add(
+      shelves.add(
         box(
           0.8 + (i % 2) * 0.3,
           0.6 + ((i + s) % 3) * 0.2,
@@ -392,7 +379,7 @@ function garage(): VenueScene {
   );
   bike.position.set(2, 0, ROOM.zFront - 0.7);
   bike.rotation.x = -0.15;
-  g.add(bike);
+  g.add(solid(bike, { pad: 0.15 }));
   // a sagging sofa
   const sofa = new THREE.Group();
   sofa.add(
@@ -403,7 +390,7 @@ function garage(): VenueScene {
   );
   sofa.position.set(8, 0, ROOM.zFront - 1.1);
   sofa.rotation.y = Math.PI;
-  g.add(sofa);
+  g.add(solid(sofa));
   const poster = sign(
     ['LIVE', 'LAUGH', 'DEPLOY'],
     2.2,
@@ -543,11 +530,6 @@ function garage(): VenueScene {
 
   return {
     group: g,
-    colliders: [
-      around(-12, ROOM.zFront - 0.6, 3.2, 0.7), // shelves
-      around(2, ROOM.zFront - 0.7, 0.9, 0.6), // bike
-      around(8, ROOM.zFront - 1.1, 1.8, 0.8), // sofa
-    ],
     elevation: 0,
     clouds: [34, 70],
     // afternoon sun slanting in through the garage door
@@ -585,7 +567,7 @@ function garage(): VenueScene {
 
 // ------------------------------------------------------------------ 1: c-grade office
 
-function officeC(): VenueScene {
+function officeC(): Venue {
   const g = new THREE.Group();
   const H = 5.5;
   floor(
@@ -675,15 +657,16 @@ function officeC(): VenueScene {
   ladder.add(box(1, 0.06, 0.8, mat(0xff6b6b), 0, 2.6, 0));
   ladder.rotation.x = 0.18;
   ladder.position.set(BULB_SPOT.x - 1.5, 0, BULB_SPOT.z - 0.4);
-  g.add(ladder);
+  g.add(solid(ladder));
   const tubeBox = new THREE.Group();
   tubeBox.add(box(1.4, 0.3, 0.4, mat(0xd9b98a), 0, 0.15, 0));
   for (let i = 0; i < 3; i++)
     tubeBox.add(
       cyl(0.05, 0.05, 1.3, glow(0xf4fff0, 0.4), 0, 0.33, -0.12 + i * 0.12, 6).rotateZ(Math.PI / 2),
     );
-  tubeBox.position.set(BULB_SPOT.x + 1.4, 0, BULB_SPOT.z - 0.2);
-  g.add(tubeBox);
+  // against the front wall, clear of the pizza boxes that follow the founder everywhere
+  tubeBox.position.set(BULB_SPOT.x + 0.9, 0, BULB_SPOT.z + 1.2);
+  g.add(solid(tubeBox));
   // the sign hangs over the ladder, off to the side, so it is not in your face when you look up
   const bulbSign = label('CHANGE BULB', '#ffd43b', '#1b1b2f', 0.6);
   bulbSign.sprite.position.set(BULB_SPOT.x - 1.6, 3.1, BULB_SPOT.z - 0.6);
@@ -725,12 +708,14 @@ function officeC(): VenueScene {
   const bubble = ball(0.06, mat(0xffffff), 0, 1.5, 0, 0);
   cooler.add(bubble);
   cooler.position.set(14.5, 0, ROOM.zFront - 1);
-  g.add(cooler);
+  g.add(solid(cooler));
   // filing cabinets
+  const cabinets = solid(new THREE.Group());
+  g.add(cabinets);
   for (let i = 0; i < 4; i++) {
-    g.add(box(1, 2.4, 0.9, mat(0x9aa5b1), 5 + i * 1.1, 1.2, ROOM.zFront - 0.6));
+    cabinets.add(box(1, 2.4, 0.9, mat(0x9aa5b1), 5 + i * 1.1, 1.2, ROOM.zFront - 0.6));
     for (let d = 0; d < 3; d++)
-      g.add(
+      cabinets.add(
         quiet(box(0.4, 0.06, 0.05, mat(0x495057), 5 + i * 1.1, 0.5 + d * 0.75, ROOM.zFront - 1.07)),
       );
   }
@@ -783,13 +768,6 @@ function officeC(): VenueScene {
   let flickering = true;
   return {
     group: g,
-    colliders: [
-      around(14.5, ROOM.zFront - 1, 0.6), // water cooler
-      around(6.65, ROOM.zFront - 0.6, 2.3, 0.6), // filing cabinets
-      around(16.2, -10.6, 0.6), // the sad plant
-      around(BULB_SPOT.x - 1.5, BULB_SPOT.z - 0.4, 0.7, 0.6), // stepladder
-      around(BULB_SPOT.x + 1.4, BULB_SPOT.z - 0.2, 0.8, 0.3), // box of tubes
-    ],
     elevation: 0,
     clouds: [34, 70],
     // fluorescent panels: straight down, soft, slightly green
@@ -823,7 +801,7 @@ function officeC(): VenueScene {
 
 // ------------------------------------------------------------------ 2: b-grade loft
 
-function loftB(): VenueScene {
+function loftB(): Venue {
   const g = new THREE.Group();
   const H = 7;
   floor(
@@ -928,7 +906,7 @@ function loftB(): VenueScene {
   for (const sx of [-1.8, 1.8])
     for (const sz of [-0.9, 0.9]) pong.add(box(0.12, 1.2, 0.12, mat(0x1b1b2f), sx, 0.6, sz));
   pong.position.set(7, 0, 5.4);
-  g.add(pong);
+  g.add(solid(pong));
   // bookshelf nobody reads
   const shelf = new THREE.Group();
   shelf.add(box(5, 4, 0.5, mat(0x5c3d2e), 0, 2, 0));
@@ -947,7 +925,7 @@ function loftB(): VenueScene {
         ),
       );
   shelf.position.set(13.5, 0, ROOM.zFront - 0.4);
-  g.add(quiet(shelf));
+  g.add(solid(quiet(shelf)));
   g.add(plant(-16, 7, 1.5), plant(16, 7, 1.3), plant(-16.2, -10.4, 1.2));
   // beanbags
   for (const [x, z, c] of [
@@ -956,7 +934,7 @@ function loftB(): VenueScene {
   ] as const) {
     const b = ball(0.95, mat(c), x, 0.5, z, 1);
     b.scale.y = 0.6;
-    g.add(b);
+    g.add(solid(b, { round: true }));
   }
 
   // outside: other brick buildings, a water tower, fire escapes
@@ -992,15 +970,6 @@ function loftB(): VenueScene {
 
   return {
     group: g,
-    colliders: [
-      around(7, 5.4, 2.3, 1.3), // ping-pong table
-      around(13.5, ROOM.zFront - 0.4, 2.6, 0.4), // bookshelf
-      around(-16, 7, 0.7),
-      around(16, 7, 0.7),
-      around(-16.2, -10.4, 0.6), // plants
-      around(-13, 5.5, 0.9),
-      around(-11.2, 6.6, 0.9), // beanbags
-    ],
     elevation: 10,
     clouds: [40, 80],
     // warm light through the tall back windows
@@ -1024,7 +993,7 @@ function loftB(): VenueScene {
 
 // ------------------------------------------------------------------ 3: a-grade campus
 
-function campusA(): VenueScene {
+function campusA(): Venue {
   const g = new THREE.Group();
   const H = 8.4;
   floor(
@@ -1116,8 +1085,8 @@ function campusA(): VenueScene {
     [0.2, 5.8, 0.5, 1],
   ])
     tree.add(ball(r, mat(0x40c057), x, y, z, 1));
-  tree.position.set(13, 0, 5.8);
-  g.add(tree);
+  tree.position.set(11.4, 0, 5.8);
+  g.add(solid(tree, { round: true }));
   // glass meeting pod, permanently booked
   const pod = new THREE.Group();
   pod.add(
@@ -1129,7 +1098,7 @@ function campusA(): VenueScene {
   for (const sx of [-0.7, 0.7])
     pod.add(ball(0.32, mat(sx < 0 ? 0xff8fab : 0x4dd8ff), sx, 0.5, 1, 1));
   pod.position.set(-13.5, 0, 5.6);
-  g.add(pod);
+  g.add(solid(pod));
   const booked = sign(
     ['BOOKED', 'until 2031'],
     1.6,
@@ -1143,7 +1112,7 @@ function campusA(): VenueScene {
   g.add(booked);
   // kombucha tap
   g.add(
-    box(2.6, 1.1, 0.9, mat(0xffffff), 5, 0.55, ROOM.zFront - 1.2),
+    solid(box(2.6, 1.1, 0.9, mat(0xffffff), 5, 0.55, ROOM.zFront - 1.2)),
     cyl(0.05, 0.05, 0.6, mat(0xffd43b, { metalness: 0.8 }), 4.4, 1.4, ROOM.zFront - 1.2, 6),
     cyl(0.05, 0.05, 0.6, mat(0xffd43b, { metalness: 0.8 }), 5.6, 1.4, ROOM.zFront - 1.2, 6),
   );
@@ -1154,19 +1123,11 @@ function campusA(): VenueScene {
   );
   knot.position.set(15, 2.2, -9.5);
   knot.castShadow = true;
-  g.add(box(1.2, 1.2, 1.2, mat(0xffffff), 15, 0.6, -9.5), knot);
+  g.add(solid(box(1.2, 1.2, 1.2, mat(0xffffff), 15, 0.6, -9.5)), knot);
   g.add(plant(-16, -10.6, 1.4), plant(16.2, -10.4, 1.2));
 
   return {
     group: g,
-    colliders: [
-      around(13, 5.8, 1.5), // the tree and its planter
-      around(-13.5, 5.6, 2.3, 1.9), // meeting pod
-      around(5, ROOM.zFront - 1.2, 1.4, 0.5), // kombucha tap
-      around(15, -9.5, 0.7), // sculpture
-      around(-16, -10.6, 0.7),
-      around(16.2, -10.4, 0.6), // plants
-    ],
     elevation: 62,
     clouds: [30, 70],
     // daylight from the glass on the right, high up
@@ -1190,7 +1151,7 @@ function campusA(): VenueScene {
 
 // ------------------------------------------------------------------ 4: vibe tower
 
-function tower(): VenueScene {
+function tower(): Venue {
   const g = new THREE.Group();
   floor(
     g,
@@ -1253,14 +1214,17 @@ function tower(): VenueScene {
   for (const sx of [-1, 1])
     for (const sz of [ROOM.zBack + 0.8, ROOM.zFront - 0.8]) {
       g.add(
-        box(
-          0.7,
-          11,
-          0.7,
-          mat(0x2b2440, { metalness: 0.6, roughness: 0.3 }),
-          sx * (ROOM.x - 0.8),
-          5.5,
-          sz,
+        solid(
+          box(
+            0.7,
+            11,
+            0.7,
+            mat(0x2b2440, { metalness: 0.6, roughness: 0.3 }),
+            sx * (ROOM.x - 0.8),
+            5.5,
+            sz,
+          ),
+          { pad: 0.1 },
         ),
       );
       const strip = quiet(
@@ -1284,7 +1248,12 @@ function tower(): VenueScene {
   lamp(g, -9, 6, 0, 0x4dd8ff, 60, 34);
   lamp(g, 9, 6, 2, 0xff6ba8, 60, 34);
   // antenna spire with the obligatory blinking light
-  g.add(quiet(cyl(0.12, 0.5, 22, mat(0xadb5bd, { metalness: 0.7 }), -15.6, 11, ROOM.zBack + 1, 6)));
+  g.add(
+    solid(
+      quiet(cyl(0.12, 0.5, 22, mat(0xadb5bd, { metalness: 0.7 }), -15.6, 11, ROOM.zBack + 1, 6)),
+      { round: true },
+    ),
+  );
   const beacon = ball(0.35, glow(0xff4d6d, 4), -15.6, 22.3, ROOM.zBack + 1, 1);
   g.add(quiet(beacon));
   // holographic globe of everywhere your apps are installed (everywhere)
@@ -1306,7 +1275,7 @@ function tower(): VenueScene {
   orbit.rotation.x = 1.2;
   globe.add(quiet(orbit));
   globe.position.set(-13, 3, 5);
-  g.add(globe, cyl(1, 1.3, 0.5, mat(0x2b2440), -13, 0.25, 5, 12));
+  g.add(globe, solid(cyl(1, 1.3, 0.5, mat(0x2b2440), -13, 0.25, 5, 12), { round: true }));
   // a tasteful infinity pool
   g.add(
     quiet(
@@ -1375,14 +1344,6 @@ function tower(): VenueScene {
 
   return {
     group: g,
-    colliders: [
-      around(-13, 5, 1.3), // holographic globe
-      around(-15.6, ROOM.zBack + 1, 0.4), // antenna
-      ...[-1, 1].flatMap((sx) => [
-        around(sx * (ROOM.x - 0.8), ROOM.zBack + 0.8, 0.5),
-        around(sx * (ROOM.x - 0.8), ROOM.zFront - 0.8, 0.5),
-      ]), // pylons
-    ],
     elevation: 190,
     clouds: [-34, -8],
     // a low, purple sun: long shadows across the deck
@@ -1415,7 +1376,8 @@ function tower(): VenueScene {
 }
 
 export function buildVenue(level: number): VenueScene {
-  return [garage, officeC, loftB, campusA, tower][Math.min(level, 4)]();
+  const venue = [garage, officeC, loftB, campusA, tower][Math.min(level, 4)]();
+  return { ...venue, colliders: footprints(venue.group) };
 }
 
 // ------------------------------------------------------------------ the city outside

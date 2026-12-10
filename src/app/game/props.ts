@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from './collision';
 import { ball, box, cone, cyl, eye, glow, label, Label, mat, torus } from './helpers';
 
 export interface Prop {
@@ -430,7 +431,8 @@ export const BOT_PALETTES: BotPalette[] = [
 const trim = (p: BotPalette, c: number) => (p.neon ? glow(c, 1.2) : mat(c));
 
 export function coderBot(p: BotPalette = BOT_PALETTES[2]): Prop {
-  const g = new THREE.Group();
+  // monkeys and gremlins stay at their posts, so they are in your way; drones fly over your head
+  const g = solid(new THREE.Group(), { round: true });
   const body = new THREE.Group();
   body.add(box(0.55, 0.55, 0.42, mat(p.coder[0]), 0, 0.5, 0));
   body.add(box(0.66, 0.46, 0.5, mat(p.coder[1]), 0, 1.02, 0));
@@ -484,7 +486,7 @@ export function coderBot(p: BotPalette = BOT_PALETTES[2]): Prop {
 }
 
 export function testerBot(p: BotPalette = BOT_PALETTES[2]): Prop {
-  const g = new THREE.Group();
+  const g = solid(new THREE.Group(), { round: true, pad: -0.1 });
   const body = new THREE.Group();
   body.add(ball(0.42, mat(p.tester[0]), 0, 0.5, 0, 1));
   body.add(eye(0.2, 0, 0.62, 0.3)); // cyclops gremlin
@@ -552,7 +554,7 @@ export interface RackProp extends Prop {
 }
 
 export function gpuRack(): RackProp {
-  const g = new THREE.Group();
+  const g = solid(new THREE.Group());
   g.add(box(1.3, 2.6, 0.9, mat(0x2b2f4a), 0, 1.3, 0));
   const leds: THREE.MeshStandardMaterial[] = [];
   for (let i = 0; i < 5; i++) {
@@ -675,6 +677,8 @@ export function fire(): Prop {
 export function clutter(): THREE.Group {
   const g = new THREE.Group();
   // pizza box tower
+  const pizza = solid(new THREE.Group());
+  g.add(pizza);
   for (let i = 0; i < 6; i++) {
     const p = box(
       1.1,
@@ -686,7 +690,7 @@ export function clutter(): THREE.Group {
       6.2,
     );
     p.rotation.y = i * 0.3;
-    g.add(p);
+    pizza.add(p);
   }
   // whiteboard with The Plan
   const wb = new THREE.Group();
@@ -722,7 +726,7 @@ export function clutter(): THREE.Group {
   wb.add(plan);
   wb.position.set(-13.5, 0, -9.5);
   wb.rotation.y = 0.5;
-  g.add(wb);
+  g.add(solid(wb));
   return g;
 }
 
@@ -751,7 +755,7 @@ export interface CoffeeProp extends Prop {
 }
 
 export function coffeeMachine(): CoffeeProp {
-  const g = new THREE.Group();
+  const g = solid(new THREE.Group());
   g.add(box(1.5, 1.0, 1.0, mat(0x868e96), 0, 0.5, 0)); // counter
   g.add(box(0.9, 1.1, 0.7, mat(0xe03131), 0, 1.55, -0.1));
   g.add(box(0.5, 0.12, 0.5, mat(DARK), 0, 1.06, 0.3)); // drip tray

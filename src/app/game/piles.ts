@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { circle, Footprint } from './collision';
 import { fmt } from './format';
 import { damp, label, Label } from './helpers';
 
@@ -27,9 +28,15 @@ export class Heap {
   readonly mesh: THREE.InstancedMesh;
   private shown = 0;
 
+  /** how far the boxes currently on show reach from the middle of the heap, along the floor */
+  get radius() {
+    // heapCells fills a cone: n boxes make one about cbrt(n / 1.64) layers tall and 1.25 times as wide
+    return this.mesh.count ? Math.cbrt(this.mesh.count / 1.64) * 1.25 * this.size * 1.05 : 0;
+  }
+
   constructor(
     readonly max: number,
-    size: number,
+    private size: number,
     palette: number[],
     material: THREE.MeshStandardMaterialParameters = {},
   ) {
@@ -77,6 +84,8 @@ export class WorkPile {
   private heap: Heap;
   private tag: Label;
   private unit = 1;
+  /** a pile is a real heap of boxes: you walk round it, and it gets wider as it grows */
+  readonly footprint: Footprint;
 
   constructor(
     palette: number[],
@@ -90,6 +99,7 @@ export class WorkPile {
     this.tag.sprite.visible = false;
     this.group.add(this.heap.mesh, this.tag.sprite);
     this.group.position.set(x, 0, z);
+    this.footprint = circle(x, z, 0);
   }
 
   private tagTimer = 0;
@@ -100,6 +110,8 @@ export class WorkPile {
     while (amount / this.unit > this.heap.max) this.unit *= 10;
     while (this.unit > 1 && amount / this.unit < this.heap.max / 25) this.unit /= 10;
     this.heap.set(amount < 0.5 ? 0 : Math.ceil(amount / this.unit), dt);
+    // the solid part stops a little short of the loose boxes round the edge
+    this.footprint.hx = this.footprint.hz = this.heap.radius * 0.8;
     this.tag.sprite.visible = amount >= 1;
     // the number changes every frame while work flows; the canvas only needs to keep up a few times a second
     this.tagTimer -= dt;
