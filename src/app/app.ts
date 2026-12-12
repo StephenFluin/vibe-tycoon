@@ -322,7 +322,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
           @if (shownHint(); as h) {
             <div class="hint">{{ h }}</div>
           }
-          @if (game.station) {
+          @if (game.station && game.station !== 'lab') {
             <button class="mash" (pointerdown)="mash($event)">MASH! <kbd>space</kbd></button>
           }
         </div>

@@ -1783,6 +1783,16 @@ body.touch .pipeline {
   .banner b {
     font-size: 12px;
   }
+  /* the answer card fits between the pipeline and the hint */
+  .judge {
+    top: calc(50% + 22px);
+    translate: -50% -50%;
+    gap: 5px;
+    padding: 8px 10px;
+  }
+  .judge .who {
+    padding: 4px 10px;
+  }
   /* the walking thumb lives where the body cam would be */
   .bodycam {
     display: none;
