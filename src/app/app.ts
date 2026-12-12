@@ -112,6 +112,9 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
       <main class="stage">
         <canvas #canvas></canvas>
         <div class="overlay" #overlay></div>
+        @if (shopOpen()) {
+          <div class="shop-backdrop" (pointerdown)="dismissShop($event)"></div>
+        }
 
         <header class="topbar">
           <div class="stat cash">
@@ -175,30 +178,32 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                   >{{ s.name }} <kbd>{{ s.key }}</kbd></b
                 >
                 <span class="speed">⚡ {{ fmt(game.rates[s.id]) }} {{ unitOf[s.id] }}/s</span>
-                @if (s.id !== 'code') {
-                  <span class="wait"
-                    >📥 {{ fmt(s.id === 'test' ? game.inbox : game.dock) }} queued</span
-                  >
-                }
+                <span class="flow">
+                  @if (s.id !== 'code') {
+                    <span class="in" title="Queued here, waiting to be worked on"
+                      >📥 {{ fmt(s.id === 'test' ? game.inbox : game.dock) }}
+                      <small>in</small></span
+                    >
+                  }
+                  @if (s.id !== 'ship') {
+                    <span
+                      class="out"
+                      [class.jam]="s.id === 'code' ? game.wifiJam : game.beltJam"
+                      [title]="linkTitle(s.id)"
+                      >📦 {{ fmt(s.id === 'code' ? game.desk : game.outbox) }} <small>out</small>
+                      <i>{{ carrier(s.id) }}{{ linkRate(s.id) }}</i></span
+                    >
+                  }
+                </span>
               </span>
               @if (game.bottleneck === s.id) {
                 <i class="tag">slowest</i>
               }
             </button>
             @if (!$last) {
-              <span
-                class="pipe"
-                [class.jam]="s.id === 'code' ? game.wifiJam : game.beltJam"
-                [title]="linkTitle(s.id)"
+              <span class="pipe" [class.jam]="s.id === 'code' ? game.wifiJam : game.beltJam"
+                >▸</span
               >
-                <span class="row">
-                  <span class="arrow">{{ carrier(s.id) }}</span><b>{{ linkRate(s.id) }}</b>
-                </span>
-                <span class="row stock"
-                  >📦 {{ fmt(s.id === 'code' ? game.desk : game.outbox) }}
-                  <small>waiting</small></span
-                >
-              </span>
             }
           }
         </nav>
@@ -1198,9 +1203,9 @@ export class App implements OnDestroy {
   protected linkRate(stage: Stage): string {
     const g = this.game;
     const tier = stage === 'code' ? g.wifiTier : g.beltTier;
-    if (tier === 0) return 'you carry';
+    if (tier === 0) return '';
     const rate = stage === 'code' ? g.wifiRate : g.beltRate;
-    return isFinite(rate) ? `${fmt(rate)}/s` : '∞/s';
+    return isFinite(rate) ? ` ${fmt(rate)}/s` : ' ∞/s';
   }
 
   protected linkText(rate: number): string {
@@ -1451,6 +1456,13 @@ export class App implements OnDestroy {
     if (result === null) result = `"${code}" is not a thing. Try "help".`;
     else this.sfx.buy();
     this.consoleLog.update((log) => [...log.slice(-3), `> ${code}`, result!]);
+  }
+
+  /** A click or tap on the world behind the shop closes it, and goes no further. */
+  protected dismissShop(e: Event) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (this.shopOpen()) this.toggleShop();
   }
 
   /** The shop needs the cursor, so opening it lets go of the mouse; closing it grabs it back. */
