@@ -586,8 +586,11 @@ export const JUDGE_CARDS: JudgeCard[] = [
   { prompt: 'How do I boil an egg?', good: 'Simmer 7 minutes for jammy, 10 for hard.', bad: 'Step 1: acquire a chicken.' },
 ];
 
-/** Each judgement you get right fine-tunes the current model by this much (bots and app value). */
-export const TUNE_STEP = 0.0025;
+/**
+ * Each judgement you get right multiplies the current model's fine-tuning (bots and app value)
+ * by 1 + this much, so a long session at TRAIN compounds.
+ */
+export const TUNE_STEP = 0.005;
 /** There is no cap: the bonus belongs to the current model and is wiped when you train the next one. */
 
 /**

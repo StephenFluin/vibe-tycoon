@@ -137,7 +137,7 @@ export class Game {
   /** the answer currently up for judgement at TRAIN */
   card: { prompt: string; answer: string; truth: boolean } | null = null;
   streak = 0;
-  /** bonus from judging this model's answers well: +TUNE_STEP per correct call, reset on a new model */
+  /** bonus from judging this model's answers well: ×(1 + TUNE_STEP) per correct call, compounding; reset on a new model */
   tuning = 0;
   owned = new Set<string>();
   implants: Record<Track, number> = { fingers: 0, legs: 0, brain: 0, eyes: 0 };
@@ -622,12 +622,12 @@ export class Game {
       this.stats.judged++;
       this.stats.bestStreak = Math.max(this.stats.bestStreak, this.streak);
       const bonus = this.streak >= 5 ? 1.5 : 1;
-      // every right call makes the current model a little better, for good
-      this.tuning += TUNE_STEP * bonus * this.aura;
+      // every right call compounds on the ones before it: the bonus grows exponentially
+      this.tuning = (1 + this.tuning) * (1 + TUNE_STEP * bonus * this.aura) - 1;
     } else {
       this.streak = 0;
       this.stats.misjudged++;
-      this.tuning = Math.max(0, this.tuning - TUNE_STEP);
+      this.tuning = Math.max(0, (1 + this.tuning) / (1 + TUNE_STEP) - 1);
     }
     this.events.push({ kind: 'judge', correct, streak: this.streak });
     this.dealCard();

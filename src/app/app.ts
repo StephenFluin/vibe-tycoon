@@ -293,7 +293,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 class="tune"
                 title="Fine-tuning from judging: bots and app value, until the next model"
               >
-                {{ game.model.name }} fine-tuned +{{ (game.tuning * 100).toFixed(1) }}%
+                {{ game.model.name }} fine-tuned {{ tuneText() }}
               </span>
               <span class="streak" [class.hot]="game.streak >= 5">
                 @if (game.streak >= 5) {
@@ -464,8 +464,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             <b>{{ game.model.name }}</b>
             <small>{{ game.model.tagline }}</small>
             <small class="fx">
-              Fine-tuned +{{ (game.tuning * 100).toFixed(1) }}% from judging at TRAIN (resets with a
-              new model)
+              Fine-tuned {{ tuneText() }} from judging at TRAIN (resets with a new model)
             </small>
           </div>
           @if (game.nextModel; as next) {
@@ -1281,13 +1280,19 @@ export class App implements OnDestroy {
     if (next !== this.shownHint()) this.shownHint.set(next);
   }
 
+  /** Fine-tuning so far: a percentage while it is small, a multiplier once it has snowballed. */
+  protected tuneText(): string {
+    const t = this.game.tuning;
+    return t < 1 ? `+${(t * 100).toFixed(1)}%` : `×${fmt(1 + t)}`;
+  }
+
   protected hint(): string {
     const g = this.game;
     if (g.incident && g.station === g.incident.stage) return '🧯 Fixing it… MASH!';
     if (g.card) {
       return g.training !== null
         ? WORKING.lab
-        : `🧠 Good answer or bad answer? A/← thumbs down, D/→ thumbs up. Each right call fine-tunes ${g.model.name} by ${(TUNE_STEP * 100).toFixed(2)}%, until you replace it.`;
+        : `🧠 Good answer or bad answer? A/← thumbs down, D/→ thumbs up. Each right call fine-tunes ${g.model.name} by ${(TUNE_STEP * 100).toFixed(1)}% on top of the last, so it snowballs until you replace it.`;
     }
     if (g.station === 'bulb')
       return g.bulbFlickering
