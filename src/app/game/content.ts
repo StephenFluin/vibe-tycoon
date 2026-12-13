@@ -590,7 +590,7 @@ export const JUDGE_CARDS: JudgeCard[] = [
  * Each judgement you get right multiplies the current model's fine-tuning (bots and app value)
  * by 1 + this much, so a long session at TRAIN compounds.
  */
-export const TUNE_STEP = 0.005;
+export const TUNE_STEP = 0.025;
 /** There is no cap: the bonus belongs to the current model and is wiped when you train the next one. */
 
 /**
