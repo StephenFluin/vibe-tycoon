@@ -1944,3 +1944,29 @@ body.touch .mash.hop:active {
   box-shadow: 0 1px 0 var(--ink);
   scale: 0.94;
 }
+
+/* ---- a controller in hand: its buttons on the labels, a ring on whatever is picked ---- */
+body.pad .no-pad,
+body.pad .stick,
+body.pad .mash {
+  display: none;
+}
+body.pad.touch kbd {
+  display: inline-block;
+}
+body.pad button:focus,
+body.pad input:focus,
+body.pad select:focus {
+  outline: 4px solid var(--purple);
+  outline-offset: 3px;
+}
+body.pad canvas {
+  cursor: none;
+}
+.pad-map kbd {
+  justify-self: end;
+}
+.pad-map span:nth-child(even) {
+  text-align: right;
+  font-weight: 600;
+}

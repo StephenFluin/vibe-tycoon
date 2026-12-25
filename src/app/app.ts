@@ -29,6 +29,7 @@ import { fmt, fmtTime, money, setCurrency } from './game/format';
 import { Music, MusicMode } from './game/music';
 import { Game, GameEvent, MAX_AWAY_SECONDS, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
 import { Sfx } from './game/sfx';
+import { PadMenu } from './game/gamepad';
 import { BIND_LABELS, Binds, DEFAULT_BINDS } from './game/controls';
 import { World } from './game/world';
 import { platform } from './platform';
@@ -53,6 +54,19 @@ const SIGN: Record<Stage, string> = { code: 'BUILD', test: 'TEST', ship: 'SHIP' 
 /** Things on screen that are not there on day one; each turns up when it first means something. */
 type Reveal =
   'apm' | 'model' | 'clock' | 'shop' | 'trophies' | 'news' | 'bodycam' | 'network' | 'hq' | 'body';
+
+/** ...and with a controller in hand, about sticks and its A button. */
+function forPad(hint: string, a: string): string {
+  return hint.replace(' — WASD, or click it', ' — left stick').replace('mash SPACE', `mash ${a}`);
+}
+
+/** "Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)" is a lot; keep the name. */
+function padLabel(id: string): string {
+  return id
+    .replace(/\s*\(.*$/, '')
+    .trim()
+    .slice(0, 40);
+}
 
 /** The hints are written for a keyboard; on a touch screen they talk about thumbs instead. */
 function forThumbs(hint: string): string {
@@ -143,7 +157,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 (click)="toggleShop()"
                 title="Shop (Tab)"
               >
-                🛒 Shop <kbd>Tab</kbd>
+                🛒 Shop <kbd>{{ key('shop') }}</kbd>
                 @if (deals() > 0) {
                   <i class="badge">{{ deals() }}</i>
                 }
@@ -151,11 +165,12 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             }
             @if (has('trophies')) {
               <button class="tool reveal" (click)="openTrophies()" title="Trophies (T)">
-                🏆 {{ game.achieved.size }}/{{ achievements.length }} <kbd>T</kbd>
+                🏆 {{ game.achieved.size }}/{{ achievements.length }}
+                <kbd>{{ key('trophies') }}</kbd>
               </button>
             }
             <button class="tool" (click)="openSettings()" title="Settings (O or Esc)">
-              ⚙️ <kbd>O</kbd>
+              ⚙️ <kbd>{{ key('settings') }}</kbd>
             </button>
           </div>
         </header>
@@ -173,7 +188,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               <span class="ico">{{ game.incident?.stage === s.id ? '🔥' : s.emoji }}</span>
               <span class="txt">
                 <b
-                  >{{ s.name }} <kbd>{{ s.key }}</kbd></b
+                  >{{ s.name }} <kbd class="no-pad">{{ s.key }}</kbd></b
                 >
                 @if (game.rates[s.id] > 0.05) {
                   <span class="speed">⚡ {{ fmt(game.rates[s.id]) }} {{ unitOf[s.id] }}/s</span>
@@ -289,7 +304,14 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               </button>
             }
             <div class="verdict">
-              <button class="thumb bad" (click)="judge(false)">👎 <kbd>A</kbd><kbd>←</kbd></button>
+              <button class="thumb bad" (click)="judge(false)">
+                👎
+                @if (pad()) {
+                  <kbd>{{ key('down') }}</kbd>
+                } @else {
+                  <kbd>A</kbd><kbd>←</kbd>
+                }
+              </button>
               <span
                 class="tune"
                 title="Fine-tuning from judging: bots and app value, until the next model"
@@ -305,7 +327,14 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                   is this a good answer?
                 }
               </span>
-              <button class="thumb good" (click)="judge(true)">👍 <kbd>D</kbd><kbd>→</kbd></button>
+              <button class="thumb good" (click)="judge(true)">
+                👍
+                @if (pad()) {
+                  <kbd>{{ key('up') }}</kbd>
+                } @else {
+                  <kbd>D</kbd><kbd>→</kbd>
+                }
+              </button>
             </div>
           </div>
         }
@@ -654,10 +683,17 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             <p class="keys for-touch">
               Left thumb walks · right thumb looks · tap a thing to go there
             </p>
-            <p class="keys for-keys">
-              <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · mouse looks ·
-              <kbd>space</kbd> works · <kbd>Esc</kbd> frees the cursor
-            </p>
+            @if (pad()) {
+              <p class="keys">
+                Left stick walks · right stick looks · <kbd>{{ key('mash') }}</kbd> works ·
+                <kbd>{{ key('shop') }}</kbd> shop
+              </p>
+            } @else {
+              <p class="keys for-keys">
+                <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · mouse looks ·
+                <kbd>space</kbd> works · <kbd>Esc</kbd> frees the cursor
+              </p>
+            }
           </div>
         </div>
       }
@@ -777,6 +813,27 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 Steady camera <small>no head bob, shake or speed zoom</small>
               </button>
             </div>
+            @if (padName(); as name) {
+              <h3>
+                Controller <small>{{ name }}</small>
+              </h3>
+              <div class="binds pad-map">
+                <span>Walk · look</span><span>left stick · right stick</span>
+                <span>Work harder · jump</span><kbd>{{ key('mash') }}</kbd>
+                <span>Next station along · judge 👎 👍</span
+                ><span
+                  ><kbd>{{ key('down') }}</kbd> <kbd>{{ key('up') }}</kbd> or d-pad</span
+                >
+                <span>Walk to what you are looking at</span><kbd>{{ key('go') }}</kbd>
+                <span>Shop</span><kbd>{{ key('shop') }}</kbd> <span>Trophy case</span
+                ><kbd>{{ key('trophies') }}</kbd> <span>Settings</span
+                ><kbd>{{ key('settings') }}</kbd> <span>In menus</span
+                ><span
+                  >stick or d-pad moves · <kbd>{{ key('mash') }}</kbd> picks ·
+                  <kbd>{{ key('back') }}</kbd> closes</span
+                >
+              </div>
+            }
             @if (!mobile) {
               <h3>
                 Keys <small>click one, then press the key you want</small>
@@ -940,6 +997,10 @@ export class App implements OnDestroy {
   /** how fast the view turns under the mouse or a thumb, as a percentage of the default */
   protected readonly lookSpeed = signal(100);
   protected readonly invertY = signal(false);
+  /** the last thing touched was a controller: the HUD names its buttons instead of keys */
+  protected readonly pad = signal(false);
+  /** the controller plugged in, if any, for the settings screen */
+  protected readonly padName = signal('');
   /** no head bob, caffeine shake or speed-stretched lens, for anyone first-person games make queasy */
   protected readonly calm = signal(false);
   /** moving day leaves every bot behind, so the button asks twice */
@@ -1031,10 +1092,20 @@ export class App implements OnDestroy {
           this.music.setScene(c.coder + c.tester + c.drone, this.game.tier);
           // each HQ has its own tune; the credits have theirs
           this.music.setStyle(this.credit() !== null ? CREDITS_TUNE : this.game.venue);
-          this.paceHint(this.world?.input.touch ? forThumbs(this.hint()) : this.hint());
+          const input = this.world?.input;
+          this.pad.set(!!input?.pad.active);
+          this.padName.set(padLabel(input?.pad.name ?? ''));
+          this.paceHint(
+            input?.pad.active
+              ? forPad(this.hint(), this.key('mash'))
+              : input?.touch
+                ? forThumbs(this.hint())
+                : this.hint(),
+          );
         },
         // clicking back into the world means "I'm playing": put every panel away
         onLocked: () => this.closeMenus(),
+        onMenu: (action) => this.onPadMenu(action),
       },
     );
     if (away > 5) this.world.fastForward(away);
@@ -1103,6 +1174,54 @@ export class App implements OnDestroy {
     }
   };
 
+  /** A controller's menu buttons: each opens its menu, or closes it if it is the one open. */
+  private onPadMenu(action: PadMenu) {
+    if (this.rebinding()) return this.rebinding.set(null);
+    if (action === 'back') {
+      if (this.showComplete()) this.showComplete.set(false);
+      else if (this.shopOpen()) this.toggleShop();
+      else this.back();
+      return;
+    }
+    // the title card and the endings want an answer first
+    if (this.showIntro() || this.quitScreen()) return;
+    if (action === 'shop') this.toggleShop();
+    else if (action === 'settings')
+      this.showSettings() ? this.showSettings.set(false) : this.openSettings();
+    else this.showTrophies() ? this.showTrophies.set(false) : this.openTrophies();
+  }
+
+  /** What is printed on the key or controller button that does this, for the HUD's little labels. */
+  protected key(action: 'shop' | 'trophies' | 'settings' | 'mash' | 'down' | 'up' | 'go' | 'back') {
+    if (this.pad()) {
+      const g = this.world!.input.pad.glyphs;
+      return {
+        shop: g.y,
+        trophies: g.select,
+        settings: g.start,
+        mash: g.a,
+        down: g.l,
+        up: g.r,
+        go: g.x,
+        back: g.b,
+      }[action];
+    }
+    const b = this.binds();
+    switch (action) {
+      case 'shop':
+      case 'trophies':
+      case 'settings':
+      case 'mash':
+        return this.keyName(b[action]);
+      case 'down':
+        return this.keyName(b.left);
+      case 'up':
+        return this.keyName(b.right);
+      default:
+        return 'Esc';
+    }
+  }
+
   /** Esc, or a phone's back button: close whatever is open, or open Settings if nothing is. */
   private back() {
     if (this.consoleOpen()) this.toggleConsole();
@@ -1160,7 +1279,7 @@ export class App implements OnDestroy {
   /** The title card's one button: into the garage, with the mouse already looking around. */
   protected start() {
     this.showIntro.set(false);
-    if (!this.world?.input.touch) this.world?.grabMouse();
+    if (!this.world?.input.touch && !this.pad()) this.world?.grabMouse();
   }
 
   /**
@@ -1259,7 +1378,8 @@ export class App implements OnDestroy {
   protected buy(ok: boolean) {
     if (!ok) this.sfx.nope();
     // keep focus off the shop so mashing space never re-buys the last thing clicked
-    (document.activeElement as HTMLElement | null)?.blur();
+    // (a controller keeps its place in the list: its A button only means "this one" in a menu)
+    if (!this.pad()) (document.activeElement as HTMLElement | null)?.blur();
   }
 
   /** How many bots one click buys with the current ×1 / ×10 / MAX setting. */

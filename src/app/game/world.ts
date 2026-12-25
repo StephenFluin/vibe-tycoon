@@ -16,6 +16,7 @@ import {
 } from './content';
 import { Footprint, footprints, pushOut, rect } from './collision';
 import { Controls } from './controls';
+import { PadMenu } from './gamepad';
 import { fmt, money } from './format';
 import { Game, GameEvent, MAX_AWAY_SECONDS } from './game';
 import { ball, box, clamp, damp, disposeTree, glow, label, Label, mat, torus } from './helpers';
@@ -55,6 +56,8 @@ export interface WorldHooks {
   onRefresh(): void;
   /** the mouse was just captured: the HUD should get its menus out of the way */
   onLocked(): void;
+  /** a menu button on a controller */
+  onMenu(action: PadMenu): void;
 }
 
 interface StationRig {
@@ -446,6 +449,9 @@ export class World {
         if (locked) this.hooks.onLocked();
         this.hooks.onRefresh();
       },
+      cycle: (dir) => this.cycleStation(dir),
+      menu: (action) => this.hooks.onMenu(action),
+      padChanged: () => this.hooks.onRefresh(),
     });
   }
 
@@ -1146,6 +1152,7 @@ export class World {
         this.jumpY = this.jumpV = 0;
         this.landDip = 1;
         this.sfx.thunk(true);
+        this.controls.pad.rumble(0.25, 70);
       }
     }
     this.landDip = damp(this.landDip, 0, 9, dt);
@@ -1198,6 +1205,22 @@ export class World {
       if (a.left <= 0) this.lookAssist = null;
     }
     return moving ? 'walk' : at || atBulb ? 'work' : 'idle';
+  }
+
+  /**
+   * A controller's bumpers: the next station along the room. From a station (or on the way to
+   * one) that is its neighbour; from open floor it is the first one on that side of you.
+   */
+  private cycleStation(dir: -1 | 1) {
+    const row = this.stations
+      .filter((s) => (STATION_KEYS as string[]).includes(s.def.id) && this.stationShown(s))
+      .sort((a, b) => a.def.x - b.def.x);
+    const from = this.targetStation ?? row.find((s) => s.def.id === this.game.station);
+    let next: StationRig | undefined;
+    if (from && row.includes(from)) next = row[row.indexOf(from) + dir];
+    else if (dir > 0) next = row.find((s) => s.def.x > this.pos.x + 0.5) ?? row[row.length - 1];
+    else next = [...row].reverse().find((s) => s.def.x < this.pos.x - 0.5) ?? row[0];
+    if (next) this.goTo(next.def.id);
   }
 
   /** One of the reasons you cannot leave, each used once before any comes round again. */
@@ -1255,6 +1278,7 @@ export class World {
       switch (e.kind) {
         case 'incident':
           this.sfx.alert();
+          this.controls.pad.rumble(0.8, 350);
           break;
         case 'fixed':
           this.sfx.fixed();

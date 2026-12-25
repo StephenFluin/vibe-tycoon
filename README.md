@@ -22,6 +22,7 @@ Open http://localhost:4200.
 - **Tab** opens and closes the shop (it also lets go of the mouse while it is open)
 - **1-4** or clicking a station auto-walks you there (1 BUILD, 2 TEST, 3 SHIP, 4 TRAIN); away from a station, **Space** jumps
 - **Space** to work harder at whatever station you are standing at
+- **Controller** (and Steam Deck): left stick walks, right stick looks, **A** works or jumps, the bumpers or d-pad walk to the next station (or judge an answer), **X** walks to what you are looking at, **Y** shop, **Start** settings, **Select** trophies; in menus the stick or d-pad moves, **A** picks, **B** closes
 - Standing at a station loads and unloads your laptop automatically
 - Stand next to your slowest bots to boost them once you have a brain implant
 - Run to incidents to fix them, bump into wandering investors, drink the coffee, boop the cat

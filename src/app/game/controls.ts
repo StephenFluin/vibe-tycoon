@@ -1,4 +1,5 @@
 import { CursorCapture, platform } from '../platform';
+import { Pad, PadMenu } from './gamepad';
 
 /** Every rebindable key, as a KeyboardEvent.code. */
 export interface Binds {
@@ -52,6 +53,12 @@ export interface ControlsHost {
   /** number keys: auto-walk to the nth station */
   station(index: number): void;
   lockChanged(locked: boolean): void;
+  /** controller: walk to the next station along the room, left (-1) or right (1) */
+  cycle(dir: -1 | 1): void;
+  /** controller: a menu button */
+  menu(action: PadMenu): void;
+  /** the controller was picked up or put down: the HUD names different buttons */
+  padChanged(active: boolean): void;
 }
 
 /** radians of head turn per pixel: with the mouse captured, and under a dragging thumb */
@@ -73,7 +80,7 @@ interface Touch {
 }
 
 /**
- * All input, in one place: keyboard, mouse-look, and touch.
+ * All input, in one place: keyboard, mouse-look, touch, and (in gamepad.ts) a controller.
  *
  * Touch follows the conventions of phone first-person games. A thumb that lands on the lower left
  * of the screen gets a floating stick under it and walks; a thumb anywhere else drags the view
@@ -96,6 +103,8 @@ export class Controls {
   private stickEl = document.createElement('div');
   private knobEl = document.createElement('i');
   private disposers: (() => void)[] = [];
+  /** a controller, if one is plugged in (or built in, on a Steam Deck) */
+  readonly pad: Pad;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -110,6 +119,19 @@ export class Controls {
     this.stickEl.append(this.knobEl);
     overlay.append(this.stickEl);
     document.body.classList.toggle('touch', this.touch);
+    this.pad = new Pad({
+      blocked: () => host.blocked(),
+      judging: () => host.judging(),
+      look: (dYaw, dPitch) => host.look(dYaw, dPitch),
+      click: (nx, ny) => host.click(nx, ny),
+      mash: () => host.mash(),
+      judge: (good) => host.judge(good),
+      cycle: (dir) => host.cycle(dir),
+      menu: (action) => host.menu(action),
+      padChanged: (active) => host.padChanged(active),
+      sensitivity: () => this.sensitivity,
+      invertY: () => this.invertY,
+    });
     this.bind();
   }
 
@@ -139,6 +161,10 @@ export class Controls {
         fwd -= (dy / d) * push;
       }
     }
+    const stick = { fwd, strafe };
+    this.pad.move(stick);
+    fwd = stick.fwd;
+    strafe = stick.strafe;
     const len = Math.hypot(fwd, strafe);
     if (len > 1) {
       fwd /= len;
@@ -172,10 +198,12 @@ export class Controls {
     this.keys.clear();
     this.endStick();
     this.lookTouch = null;
+    this.pad.clear();
   }
 
   dispose() {
     for (const d of this.disposers) d();
+    this.pad.dispose();
     this.cursor.dispose();
     this.stickEl.remove();
   }
