@@ -90,9 +90,14 @@ export interface Stats {
   judged: number;
   misjudged: number;
   bestStreak: number;
+  hops: number;
+  escapes: number;
 }
 const TAP_BANK_MAX = 1;
-/** Being at the lab trains this many times faster than leaving it alone. */
+/** Fine-tuning compounds without a ceiling in the design; this one only keeps the numbers finite. */
+const TUNING_MAX = 1e12;
+/** The most time the bots are credited for while nobody is looking (tab hidden, or game closed). */
+export const MAX_AWAY_SECONDS = 2 * 3600;
 
 export const SAVE_KEY = 'vibe-tycoon-save-v1';
 
@@ -176,6 +181,8 @@ export class Game {
     judged: 0,
     misjudged: 0,
     bestStreak: 0,
+    hops: 0,
+    escapes: 0,
   };
   achieved = new Set<string>();
   /** seconds of caffeine rush left */
@@ -350,6 +357,45 @@ export class Game {
     if (this.station === stage) r *= this.aura;
     if (this.incident?.stage === stage) r *= INCIDENT_SLOWDOWN;
     return r;
+  }
+
+  /**
+   * The TRAIN rig is not in the room on day one: it turns up once a better model is nearly within
+   * reach, so a new player has three things to learn instead of four.
+   */
+  get labUnlocked() {
+    return this.tier > 0 || this.training !== null || this.lifetime >= MODELS[1].cost * 0.25;
+  }
+
+  /**
+   * Where the player's legs are needed next, or null when the best thing to do is stay put (or
+   * nothing is waiting on them). The world hangs a marker over this station; nobody has to read
+   * instructions to find the next step of the loop.
+   */
+  get nextStop(): Stage | null {
+    if (!this.hauling) return null;
+    const lap = this.laptop;
+    const at = this.station;
+    const full = this.laptopLoad >= this.laptopCap * 0.999;
+    let go: Stage | null = null;
+    if (lap.builds >= 1) {
+      // more is still being tested and there is room for it: wait for the rest
+      const moreComing = at === 'test' && this.inbox > 0.5 && !full;
+      go = this.beltUnlimited || moreComing ? null : 'ship';
+    } else if (lap.code >= 1) {
+      go = at === 'code' && !full ? null : 'test';
+    } else if (this.dock > 0.5 && this.counts.drone === 0) {
+      go = 'ship';
+    } else if (this.outbox >= 1 && (this.beltTier === 0 || this.beltJam)) {
+      go = 'test';
+    } else if (this.inbox > 0.5 && this.counts.tester === 0) {
+      go = 'test';
+    } else if (this.desk >= 1 && (this.wifiTier === 0 || this.wifiJam)) {
+      go = 'code';
+    } else if (this.counts.coder === 0) {
+      go = 'code';
+    }
+    return go === at ? null : go;
   }
 
   /** The slowest stage that has any bots; null while you're still doing everything by hand. */
@@ -554,6 +600,9 @@ export class Game {
     if (this.vc) {
       this.vc.ttl -= dt;
       if (this.vc.ttl <= 0) this.vc = null;
+    } else if (this.time >= this.nextVc && this.apps < 25) {
+      // nobody invests in a founder who has not shipped anything; come back in a bit
+      this.nextVc = this.time + 20;
     } else if (this.time >= this.nextVc) {
       this.vc = { x: -8 + this.rng() * 16, z: -1 + this.rng() * 6, ttl: VC_TTL };
       this.nextVc = this.time + 80 + this.rng() * 50;
@@ -612,7 +661,7 @@ export class Game {
 
   /**
    * Thumbs up or down on the current answer. Right calls fine-tune the current model (more with
-   * a brain implant, and a streak bonus); wrong calls undo a little of that.
+   * a brain implant, and a streak bonus); a wrong call undoes two right ones.
    */
   judge(good: boolean): boolean | null {
     if (!this.card) return null;
@@ -623,11 +672,16 @@ export class Game {
       this.stats.bestStreak = Math.max(this.stats.bestStreak, this.streak);
       const bonus = this.streak >= 5 ? 1.5 : 1;
       // every right call compounds on the ones before it: the bonus grows exponentially
-      this.tuning = (1 + this.tuning) * (1 + TUNE_STEP * bonus * this.aura) - 1;
+      this.tuning = Math.min(
+        TUNING_MAX,
+        (1 + this.tuning) * (1 + TUNE_STEP * bonus * this.aura) - 1,
+      );
     } else {
       this.streak = 0;
       this.stats.misjudged++;
-      this.tuning = Math.max(0, (1 + this.tuning) / (1 + TUNE_STEP) - 1);
+      // a wrong call undoes two right ones, so guessing loses ground whatever your implants are
+      const undo = Math.pow(1 + TUNE_STEP * this.aura, 2);
+      this.tuning = Math.max(0, (1 + this.tuning) / undo - 1);
     }
     this.events.push({ kind: 'judge', correct, streak: this.streak });
     this.dealCard();
@@ -719,6 +773,15 @@ export class Game {
 
   kickBall() {
     this.stats.kicks++;
+  }
+
+  hopped() {
+    this.stats.hops++;
+  }
+
+  /** The player tried the door. */
+  triedToLeave() {
+    this.stats.escapes++;
   }
 
   boopCat() {
@@ -859,6 +922,12 @@ export class Game {
     // the piles stay behind too: nobody is carting half-tested apps across town
     this.desk = this.inbox = this.outbox = this.dock = 0;
     this.laptop.code = this.laptop.builds = 0;
+    // whatever was on fire is somebody else's problem now, and the investor has the old address
+    this.incident = null;
+    this.vc = null;
+    this.nextIncident = Math.max(this.nextIncident, this.time + 90);
+    // the C-grade office's tube behaves itself just long enough for you to settle in
+    if (level === 1) this.bulbLife = 75;
     this.events.push({ kind: 'venue', level });
   }
 

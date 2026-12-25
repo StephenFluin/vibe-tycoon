@@ -732,12 +732,8 @@ export function clutter(): THREE.Group {
 
 export function cloud(): THREE.Group {
   const g = new THREE.Group();
-  const m = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    flatShading: true,
-    roughness: 1,
-    transparent: true,
-  });
+  // unlit: a cloud is lit by the sky, not by whatever bulbs happen to be on inside the office
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true });
   for (let i = 0; i < 4; i++) {
     const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(1.6 + Math.random() * 1.2, 1), m);
     puff.position.set(i * 1.9 - 3, Math.random() * 0.8, Math.random() * 1.5);

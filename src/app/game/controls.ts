@@ -84,6 +84,8 @@ export class Controls {
   binds: Binds = { ...DEFAULT_BINDS };
   /** look speed, from the settings menu: 1 is the default */
   sensitivity = 1;
+  /** flight-stick style: push forward to look down */
+  invertY = false;
   /** true once a finger has touched the screen (or on a phone, from the start) */
   touch = platform.mobile || matchMedia('(hover: none) and (pointer: coarse)').matches;
 
@@ -260,7 +262,7 @@ export class Controls {
         if (this.cursor.locked) {
           const { dx, dy } = this.cursor.movement(e);
           const k = MOUSE_LOOK * this.sensitivity;
-          if (dx || dy) host.look(-dx * k, -dy * k);
+          if (dx || dy) host.look(-dx * k, (this.invertY ? dy : -dy) * k);
           return;
         }
         const t =
@@ -286,7 +288,7 @@ export class Controls {
           this.drawStick();
         } else if (t.moved > TAP_SLOP) {
           const k = TOUCH_LOOK * this.sensitivity;
-          host.look(-dx * k, -dy * k);
+          host.look(-dx * k, (this.invertY ? dy : -dy) * k);
         }
       },
       canvas,

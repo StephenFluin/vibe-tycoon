@@ -1806,3 +1806,141 @@ body.touch .pipeline {
     bottom: 160px;
   }
 }
+
+/* ---- the screen fills in as the game does ---- */
+@keyframes reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+.reveal {
+  animation: reveal 0.5s ease-out both;
+}
+.reveal-up {
+  animation: reveal-up 0.5s ease-out both;
+}
+.app.no-bodycam .bodycam {
+  display: none;
+}
+
+/* the station your legs are needed at next */
+.chip.next {
+  border-color: #ffd43b;
+  box-shadow:
+    0 0 0 2px #ffd43b,
+    0 4px 0 #1b1b2f;
+}
+
+/* off-screen pointer to the same place */
+.waypoint {
+  position: absolute;
+  top: 42%;
+  padding: 8px 14px;
+  border: 3px solid #1b1b2f;
+  border-radius: 999px;
+  background: #ffd43b;
+  color: #1b1b2f;
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 0 #1b1b2f;
+  animation: nudge 0.9s ease-in-out infinite;
+}
+.waypoint[hidden] {
+  display: none;
+}
+.waypoint[data-side='left'] {
+  left: 14px;
+  --nudge: -6px;
+}
+.waypoint[data-side='right'] {
+  right: 14px;
+  --nudge: 6px;
+}
+@keyframes nudge {
+  50% {
+    transform: translateX(var(--nudge, 6px));
+  }
+}
+.app.cinematic .waypoint {
+  display: none;
+}
+
+/* a quieter mash button for when there is nothing to mash */
+.mash.hop {
+  background: #f1f3f5;
+  color: var(--ink);
+  font-size: 15px;
+  padding: 10px 18px;
+  opacity: 0.85;
+}
+
+/* the title card: a name, a premise and one button */
+.title-card .sheet {
+  text-align: center;
+  max-width: 460px;
+}
+.title-card h1 {
+  font-size: clamp(34px, 7vw, 52px);
+  margin-bottom: 6px;
+}
+.title-card .go {
+  margin: 14px auto 10px;
+  font-size: 20px;
+  padding: 12px 34px;
+}
+.title-card .keys {
+  opacity: 0.75;
+  font-size: 13px;
+  margin: 0;
+}
+
+/* moving day asks twice */
+.item.sure {
+  background: #fff3bf;
+  animation: sure 0.8s ease-in-out infinite;
+}
+@keyframes sure {
+  50% {
+    scale: 1.02;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .reveal-up,
+  .waypoint,
+  .item.sure {
+    animation: none;
+  }
+}
+body.touch .mash.hop {
+  width: 66px;
+  height: 66px;
+  font-size: 13px;
+  border-width: 3px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+/* beside the laptop, not on top of it */
+body.touch .mash.hop,
+body.touch .mash.hop:active {
+  translate: 130px 0;
+}
+body.touch .mash.hop:active {
+  box-shadow: 0 1px 0 var(--ink);
+  scale: 0.94;
+}

@@ -2,7 +2,7 @@
 import type { Game } from './game';
 
 export type Stage = 'code' | 'test' | 'ship';
-/** The four stations that are always there. */
+/** The four stations every HQ has (TRAIN is delivered a little after you move into the garage). */
 export type FixedStationId = Stage | 'lab';
 /** 'bulb' is the flickering light in the C-grade office; it only exists while you rent that place. */
 export type StationId = FixedStationId | 'bulb';
@@ -28,6 +28,8 @@ export const STATIONS: StationDef[] = [
   { id: 'ship', label: 'SHIP', x: 10, z: -3, spot: 3.5 },
 ];
 export const BASE_WALK_SPEED = 4.6;
+/** Number keys walk you to a station: the pipeline in order, then the lab. */
+export const STATION_KEYS: FixedStationId[] = ['code', 'test', 'ship', 'lab'];
 
 /** How much faster hands are at each stage (shipping is just smacking a button). */
 export const MANUAL_FACTOR: Record<Stage, number> = { code: 1, test: 1.5, ship: 3 };
@@ -133,7 +135,7 @@ export const LAPTOP_HANDS = 1.25;
 
 // prettier-ignore
 export const LAPTOPS: LaptopDef[] = [
-  { name: 'Hand-Me-Down Laptop', cap: 15, cost: 0, desc: 'Battery lasts 11 minutes. The E key is more of a suggestion. Holds a few prompted apps.' },
+  { name: 'Hand-Me-Down Laptop', cap: 15, cost: 0, desc: 'Battery lasts 11 minutes. The E key is more of a suggestion. Holds a few builds.' },
   { name: 'Refurbished ThinkBrick', cap: 40, cost: 25, desc: 'Survived three owners and one flood.' },
   { name: 'RGB Gamer Laptop', cap: 100, cost: 150, desc: 'Adds 30 FPS to your spreadsheets.' },
   { name: 'FruitBook Pro Max Ultra', cap: 250, cost: 600, desc: 'Costs more than the garage. Has one port.' },
@@ -399,16 +401,16 @@ export const VC_LINES = [
 // prettier-ignore
 export const NEWS: { tier: number; text: string }[] = [
   { tier: 0, text: 'Local developer "pretty sure" this AI thing is a fad.' },
-  { tier: 0, text: 'Tip: stand at a station to work. Mash SPACE (or tap) to prompt harder.' },
+  { tier: 0, text: 'Area founder discovers that standing still at a desk counts as work.' },
   { tier: 0, text: 'Study finds 100% of todo apps contain the todo "finish todo app".' },
-  { tier: 0, text: 'Tip: prompt it, test it, ship it. In that order. Usually.' },
+  { tier: 0, text: 'Experts agree: build it, test it, ship it. In that order. Usually.' },
   { tier: 0, text: 'Garage startup pivots to AI, then pivots to "AI for garages".' },
   { tier: 1, text: 'Parrot-1 passes the bar exam, immediately asks for a cracker.' },
-  { tier: 1, text: 'Tip: stand next to your bots — a brain implant makes them work faster near you.' },
+  { tier: 1, text: 'Study: bots work harder when the boss is standing right there with a brain implant.' },
   { tier: 1, text: 'Developer automates own job, uses free time to automate hobby.' },
   { tier: 2, text: 'App store adds new category: "Apps Nobody Asked For". It is the largest.' },
   { tier: 2, text: 'Rubber duck promoted to Staff Engineer.' },
-  { tier: 2, text: 'Tip: the slowest stage is your bottleneck. Feed it bots.' },
+  { tier: 2, text: 'Consultant charges $40K to say "your slowest station is your bottleneck".' },
   { tier: 3, text: 'Smartypants 3 refuses to write regex "on ethical grounds".' },
   { tier: 3, text: 'New app turns your other apps into a podcast. It has 4 listeners (all bots).' },
   { tier: 3, text: 'GPU shortage: local gamer seen crying in a Best Buy.' },
@@ -470,7 +472,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'galaxy', emoji: '🌠', name: 'App Store? App Galaxy.', desc: 'Ship a million apps.', check: (g) => g.apps >= 1e6 },
   { id: 'appocalypse', emoji: '☄️', name: 'Appocalypse', desc: 'Ship a billion apps.', check: (g) => g.apps >= 1e9 },
   { id: 'permin', emoji: '🚀', name: 'Millions Per Minute', desc: 'Reach 1,000,000 apps per minute.', check: (g) => g.appsPerMin >= 1e6 },
-  { id: 'debt', emoji: '🧾', name: 'Technical Debt Collector', desc: 'Pile up 5,000 untested vibes.', check: (g) => g.stats.maxBacklog >= 5000 },
+  { id: 'debt', emoji: '🧾', name: 'Technical Debt Collector', desc: 'Pile up 5,000 untested builds.', check: (g) => g.stats.maxBacklog >= 5000 },
   // money
   { id: 'ramen', emoji: '🍜', name: 'Ramen Profitable', desc: 'Earn your first $1,000.', check: (g) => g.lifetime >= 1e3 },
   { id: 'unicorn', emoji: '🦄', name: 'Unicorn', desc: 'Earn $1 billion.', check: (g) => g.lifetime >= 1e9 },
@@ -507,13 +509,15 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'boop', emoji: '🐈', name: 'Boop', desc: 'Boop the office cat.', secret: true, check: (g) => g.stats.boops >= 1 },
   { id: 'catperson', emoji: '😻', name: 'Certified Cat Person', desc: 'Boop the cat 15 times. It tolerates you.', secret: true, check: (g) => g.stats.boops >= 15 },
   // carrying things, and where you carry them
-  { id: 'sneakernet', emoji: '💾', name: 'Sneakernet', desc: 'Carry 500 apps around on your laptop.', check: (g) => g.stats.carried >= 500 },
+  { id: 'sneakernet', emoji: '💾', name: 'Sneakernet', desc: 'Carry 500 builds around on your laptop.', check: (g) => g.stats.carried >= 500 },
   { id: 'wifi1', emoji: '📶', name: 'Have You Tried Wi-Fi?', desc: 'Buy any Wi-Fi at all.', check: (g) => g.wifiTier >= 1 },
   { id: 'wifin', emoji: '📡', name: 'Alphabet Soup', desc: 'Work your way up to 802.11n.', check: (g) => g.wifiTier >= 5 },
   { id: 'offline', emoji: '🕳️', name: 'Legs Are Legacy', desc: 'Own the entangled Wi-Fi and the wormhole. Nothing needs carrying ever again.', check: (g) => !g.hauling },
   { id: 'garageout', emoji: '🚪', name: 'Out of the Garage', desc: 'Move into a real(ish) office.', check: (g) => g.venue >= 1 },
   { id: 'corner', emoji: '🪟', name: 'Corner Office', desc: 'Move into the A-Grade Campus.', check: (g) => g.venue >= 3 },
   { id: 'tower', emoji: '🏙️', name: 'Top of the World', desc: 'Move into Vibe Tower.', check: (g) => g.venue >= 4 },
+  { id: 'hops', emoji: '🦘', name: 'Leg Day', desc: 'Jump 50 times. It achieves nothing. You do it anyway.', check: (g) => g.stats.hops >= 50 },
+  { id: 'escape', emoji: '🌳', name: 'Touch Grass (Denied)', desc: 'Try to leave the building 10 times.', secret: true, check: (g) => g.stats.escapes >= 10 },
   { id: 'kick', emoji: '🏐', name: 'Gym Membership', desc: 'Kick the yoga ball 25 times. Core strength: unchanged.', secret: true, check: (g) => g.stats.kicks >= 25 },
   // facilities
   { id: 'bulb', emoji: '💡', name: 'Facilities Manager', desc: 'Change the flickering tube in the C-grade office.', check: (g) => g.stats.bulbs >= 1 },
@@ -572,12 +576,11 @@ export const JUDGE_CARDS: JudgeCard[] = [
   { prompt: 'Compress this image', good: 'Down 70%, no visible loss.', bad: 'Deleted the image. Very compressed.' },
   { prompt: 'Cheer me up', good: 'You shipped 400 apps today. Legend.', bad: 'Statistically, things could be worse.' },
   { prompt: 'Count the words in this sentence', good: 'Seven.', bad: 'Many.' },
-  { prompt: 'Set a timer for 10 minutes', good: 'Timer set: 10 minutes.', bad: 'Timer set: 10 minutes ago.' },
   { prompt: 'Is this mushroom safe to eat?', good: 'I cannot tell from a photo; ask an expert.', bad: 'Probably! Let me know how it goes.' },
   { prompt: 'Write a commit message', good: 'fix: handle empty cart at checkout', bad: 'stuff' },
   { prompt: 'Suggest a team lunch', good: 'The taco place; it handles twelve people.', bad: 'Twelve separate lunches, simultaneously.' },
   { prompt: 'Set a timer for 10 minutes', good: 'Timer set: 10 minutes.', bad: 'Timer set: 10 minutes ago. You missed it.' },
-  { prompt: 'Convert 5 km to miles', good: 'About 3.1 miles.', bad: '5 km is 5 km. Miles are a social construct.' },
+  { prompt: 'Split the bill four ways', good: '$18.50 each, tip included.', bad: 'You pay. I have decided.' },
   { prompt: 'Remind me to call Mom', good: 'Reminder set for 6pm.', bad: 'Called her. We talked about you.' },
   { prompt: 'What\'s the weather?', good: 'Light rain this afternoon, 14°.', bad: 'Weather exists. Dress accordingly.' },
   { prompt: 'Rename the file', good: 'Renamed to report-final.pdf.', bad: 'Renamed every file to report-final.pdf.' },
@@ -629,7 +632,7 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Greet the new hire', good: 'Welcome aboard, Priya!', bad: 'Greet the new hire. Greet the new hire.' },
     { prompt: 'Suggest a lunch spot', good: 'The taco place on 4th.', bad: 'A place where lunch is.' },
     { prompt: 'Say something encouraging', good: 'You have shipped harder things than this.', bad: 'Something encouraging.' },
-    { prompt: 'Write a commit message', good: 'fix: handle empty cart on checkout', bad: 'changes' },
+    { prompt: 'Write a pull request title', good: 'Fix crash when the cart is empty', bad: 'Write a pull request title' },
     { prompt: 'Name three colours', good: 'Red, teal, mustard.', bad: 'Colour, colour, colour.' },
     { prompt: 'What time is it in Tokyo?', good: '9am tomorrow.', bad: 'Time. In Tokyo.' },
   ],
@@ -644,10 +647,10 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Make the loading faster', good: 'Lazy-load the images; 40% quicker.', bad: 'Removed the loading. Also the content.' },
     { prompt: 'Any risks with this deploy?', good: 'The schema change needs a backup first.', bad: 'Risk is a mindset. Deploying.' },
     { prompt: 'Schedule the launch email', good: 'Scheduled for 9am Tuesday.', bad: 'Sent. To everyone. Including the ones who unsubscribed.' },
-    { prompt: 'Add a dark mode', good: 'Done: it follows the system setting.', bad: 'Done: everything is black now. Including the text.' },
+    { prompt: 'Add a search box', good: 'Added, with results as you type.', bad: 'Added eleven. One of them works.' },
     { prompt: 'Speed up the tests', good: 'Parallelised: 3 minutes down to 40 seconds.', bad: 'Deleted the slow ones. All of them were slow.' },
     { prompt: 'Respond to the outage', good: 'Status page updated; rollback in progress.', bad: 'Posted "lol" on the status page. Twice.' },
-    { prompt: 'Compress these images', good: 'Done, 70% smaller, no visible loss.', bad: 'Done, 100% smaller. They are gone.' },
+    { prompt: 'Back up the database', good: 'Backed up and the restore is tested.', bad: 'Backed up onto the same disk. Twice, for safety.' },
     { prompt: 'Draft the apology', good: 'We broke sync for two hours. Here is what we changed.', bad: 'Sorry you feel that way. Deploying again.' },
   ],
   // 3: Smartypants 3
@@ -663,7 +666,7 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Why is memory growing?', good: 'The cache never evicts; add a size limit.', bad: 'Memory grows because it is ambitious. Unlike you.' },
     { prompt: 'Explain this stack trace', good: 'Null user in the session middleware.', bad: 'It is a trace, of a stack. Please keep up.' },
     { prompt: 'Tabs or spaces?', good: 'Whatever the repo already uses.', bad: 'I have forwarded this question to HR.' },
-    { prompt: 'Write the unit test', good: 'Covers the happy path and the empty list.', bad: 'I tested it in my head. It is fine.' },
+    { prompt: 'Does this need a test?', good: 'Yes: the empty list is the case that breaks.', bad: 'I tested it in my head. It is fine.' },
     { prompt: 'How do I undo the last commit?', good: 'git reset --soft HEAD~1 keeps your changes.', bad: 'You do not. You live with it, like the rest of us.' },
     { prompt: 'Pick a license', good: 'MIT, unless you need patent terms.', bad: 'Mine. All code is now mine.' },
   ],
@@ -681,7 +684,7 @@ export const JUDGE_SETS: JudgeCard[][] = [
     { prompt: 'Read the sign in this photo', good: '"Wet floor".', bad: 'It says "wet floor". I would not have slipped.' },
     { prompt: 'Transcribe the sticky note', good: '"Call the dentist, Thurs 2pm."', bad: '"Call the dentist" — and honestly, yes.' },
     { prompt: 'How many people are in this room?', good: 'Six, one of them on a video call.', bad: 'Six bodies, four personalities.' },
-    { prompt: 'Is this mushroom edible?', good: 'I cannot tell safely from a photo. Ask an expert.', bad: 'Probably! Report back if you can.' },
+    { prompt: 'What breed is this dog?', good: 'Looks like a corgi mix.', bad: 'A dog-shaped one. Needs a haircut, like its owner.' },
     { prompt: 'What is wrong with this diagram?', good: 'The arrow from cache to DB points the wrong way.', bad: 'The diagram is fine. The person who drew it is the issue.' },
   ],
   // 5: Reasoner o_O

@@ -76,6 +76,44 @@ export class Heap {
 }
 
 /**
+ * A painted square on the floor where a pile lives, so a station's inbox and outbox are somewhere
+ * you can see even when there is nothing in them.
+ */
+function pad(text: 'IN' | 'OUT', color: number): THREE.Mesh {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const c = canvas.getContext('2d')!;
+  const hex = '#' + color.toString(16).padStart(6, '0');
+  c.strokeStyle = hex;
+  c.lineWidth = 14;
+  c.setLineDash([34, 18]);
+  c.beginPath();
+  c.roundRect(14, 14, 228, 228, 30);
+  c.stroke();
+  c.fillStyle = hex;
+  c.font = '900 84px ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(text, 128, 134);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.7, 1.7),
+    new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.025;
+  return mesh;
+}
+
+/**
  * A pile of work sitting at a station. One box is one app until the pile gets silly, at which
  * point each box quietly starts standing for ten, a hundred, a thousand…
  */
@@ -92,7 +130,10 @@ export class WorkPile {
     x: number,
     z: number,
     private name: string,
+    /** which side of its station this pile is: work arrives at an IN tray and leaves from an OUT */
+    tray: 'IN' | 'OUT',
   ) {
+    this.group.add(pad(tray, palette[0]));
     this.heap = new Heap(220, 0.27, palette);
     this.tag = label('', '#ffffff', '#1b1b2f', 0.55);
     this.tag.sprite.position.y = 2.3;

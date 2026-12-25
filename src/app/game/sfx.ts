@@ -95,6 +95,10 @@ export class Sfx {
   thunk(drop: boolean) {
     this.tone(drop ? 220 : 330, 0.09, 'triangle', 0.06, 0, drop ? 110 : 520);
   }
+  /** Boing. */
+  hop() {
+    this.tone(260, 0.14, 'sine', 0.05, 0, 620);
+  }
   buy() {
     [660, 880, 1320].forEach((f, i) => this.tone(f, 0.09, 'square', 0.03, i * 0.06));
   }

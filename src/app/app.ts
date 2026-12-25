@@ -27,7 +27,7 @@ import {
 import { TUNE_STEP } from './game/content';
 import { fmt, fmtTime, money, setCurrency } from './game/format';
 import { Music, MusicMode } from './game/music';
-import { Game, GameEvent, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
+import { Game, GameEvent, MAX_AWAY_SECONDS, SAVE_KEY, TROPHY_VALUE_BONUS } from './game/game';
 import { Sfx } from './game/sfx';
 import { BIND_LABELS, Binds, DEFAULT_BINDS } from './game/controls';
 import { World } from './game/world';
@@ -42,32 +42,23 @@ interface Toast {
 
 type Qty = 1 | 10 | 'max';
 
-const STAGE_UI: { id: Stage; emoji: string; name: string; key: string; out: string }[] = [
-  { id: 'code', emoji: '✨', name: 'Build', key: '1', out: 'vibes waiting' },
-  { id: 'test', emoji: '🧪', name: 'Test', key: '2', out: 'builds waiting' },
-  { id: 'ship', emoji: '🚀', name: 'Ship', key: '4', out: '' },
+const STAGE_UI: { id: Stage; emoji: string; name: string; key: string }[] = [
+  { id: 'code', emoji: '✨', name: 'Build', key: '1' },
+  { id: 'test', emoji: '🧪', name: 'Test', key: '2' },
+  { id: 'ship', emoji: '🚀', name: 'Ship', key: '3' },
 ];
 
-const WORKING: Record<StationId, string> = {
-  code: '✨ Prompting!',
-  test: '🧪 Pasting errors back into the model!',
-  ship: '🚀 Shipping!',
-  lab: '🧠 The run is training itself; nothing to mash. Judge its answers when it finishes.',
-  bulb: '💡 Up the ladder, swapping the tube…',
-};
+const SIGN: Record<Stage, string> = { code: 'BUILD', test: 'TEST', ship: 'SHIP' };
 
-const MAX_AWAY_SECONDS = 3600;
+/** Things on screen that are not there on day one; each turns up when it first means something. */
+type Reveal =
+  'apm' | 'model' | 'clock' | 'shop' | 'trophies' | 'news' | 'bodycam' | 'network' | 'hq' | 'body';
 
 /** The hints are written for a keyboard; on a touch screen they talk about thumbs instead. */
 function forThumbs(hint: string): string {
   return hint
-    .replace(' (press 1, click it, or WASD)', ' (tap it, or steer with your left thumb)')
-    .replace(/ \(press \d\)/g, ' (tap it)')
-    .replace(' Mash SPACE (or tap) to go faster.', ' Tap MASH to go faster.')
-    .replace(
-      '🖱️ Click the world to look around with the mouse. WASD to walk · Tab for the shop.',
-      '👆 Left thumb walks, right thumb looks around. Tap the floor or a station to walk there.',
-    );
+    .replace(' — WASD, or click it', ' — tap it, or steer with your left thumb')
+    .replace('mash SPACE', 'tap MASH');
 }
 
 /** Everyone on the project, in order of appearance. It is a small team. */
@@ -107,6 +98,8 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
       class="app"
       [class.shop-closed]="!shopOpen()"
       [class.cinematic]="credit() !== null"
+      [class.no-bodycam]="!has('bodycam')"
+      [class.no-news]="!has('news')"
       [attr.data-frame]="frame()"
     >
       <main class="stage">
@@ -120,43 +113,47 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
           <div class="stat cash">
             <span class="k">💵 Cash</span>
             <span class="v">{{ money(game.cash) }}</span>
-            <span class="s">+{{ money(game.income) }}/s</span>
+            @if (has('apm')) {
+              <span class="s">+{{ money(game.income) }}/s</span>
+            }
           </div>
-          <div class="stat apm">
-            <span class="k">📱 Apps / min</span>
-            <span class="v">{{ fmt(game.appsPerMin) }}</span>
-            <span class="s">{{ fmt(game.apps) }} shipped</span>
-          </div>
-          <div class="stat model">
-            <span class="k">🧠 Model</span>
-            <span class="v small">{{ game.model.name }}</span>
-            <span class="s">{{ money(game.appValue) }} per app</span>
-          </div>
+          @if (has('apm')) {
+            <div class="stat apm reveal">
+              <span class="k">📱 Apps / min</span>
+              <span class="v">{{ fmt(game.appsPerMin) }}</span>
+              <span class="s">{{ fmt(game.apps) }} shipped</span>
+            </div>
+          }
+          @if (has('model')) {
+            <div class="stat model reveal">
+              <span class="k">🧠 Model</span>
+              <span class="v small">{{ game.model.name }}</span>
+              <span class="s">{{ money(game.appValue) }} per app</span>
+            </div>
+          }
           <div class="tools">
-            <span class="clock">⏱️ {{ fmtTime(game.time) }}</span>
-            <button
-              class="tool shop-btn"
-              [class.on]="shopOpen()"
-              [class.pulse]="!shopOpen() && deals() > 0"
-              (click)="toggleShop()"
-              title="Shop (Tab)"
-            >
-              🛒 Shop <kbd>Tab</kbd>
-              @if (deals() > 0) {
-                <i class="badge">{{ deals() }}</i>
-              }
-            </button>
-            <button class="tool" (click)="openTrophies()" title="Trophies (T)">
-              🏆 {{ game.achieved.size }}/{{ achievements.length }} <kbd>T</kbd>
-            </button>
-            <button
-              class="tool for-keys"
-              [class.on]="mouseLook()"
-              (click)="toggleMouseLook()"
-              title="Mouse look (M)"
-            >
-              🖱️ <kbd>M</kbd>
-            </button>
+            @if (has('clock')) {
+              <span class="clock reveal" title="Time played">⏱️ {{ fmtTime(game.time) }}</span>
+            }
+            @if (has('shop')) {
+              <button
+                class="tool shop-btn reveal"
+                [class.on]="shopOpen()"
+                [class.pulse]="!shopOpen() && deals() > 0"
+                (click)="toggleShop()"
+                title="Shop (Tab)"
+              >
+                🛒 Shop <kbd>Tab</kbd>
+                @if (deals() > 0) {
+                  <i class="badge">{{ deals() }}</i>
+                }
+              </button>
+            }
+            @if (has('trophies')) {
+              <button class="tool reveal" (click)="openTrophies()" title="Trophies (T)">
+                🏆 {{ game.achieved.size }}/{{ achievements.length }} <kbd>T</kbd>
+              </button>
+            }
             <button class="tool" (click)="openSettings()" title="Settings (O or Esc)">
               ⚙️ <kbd>O</kbd>
             </button>
@@ -169,6 +166,7 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               class="chip"
               [class.bottleneck]="game.bottleneck === s.id"
               [class.here]="game.station === s.id"
+              [class.next]="game.nextStop === s.id"
               [class.fire]="game.incident?.stage === s.id"
               (click)="goTo(s.id)"
             >
@@ -177,24 +175,27 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 <b
                   >{{ s.name }} <kbd>{{ s.key }}</kbd></b
                 >
-                <span class="speed">⚡ {{ fmt(game.rates[s.id]) }} {{ unitOf[s.id] }}/s</span>
-                <span class="flow">
-                  @if (s.id !== 'code') {
-                    <span class="in" title="Queued here, waiting to be worked on"
-                      >📥 {{ fmt(s.id === 'test' ? game.inbox : game.dock) }}
-                      <small>in</small></span
-                    >
-                  }
-                  @if (s.id !== 'ship') {
-                    <span
-                      class="out"
-                      [class.jam]="s.id === 'code' ? game.wifiJam : game.beltJam"
-                      [title]="linkTitle(s.id)"
-                      >📦 {{ fmt(s.id === 'code' ? game.desk : game.outbox) }} <small>out</small>
-                      <i>{{ carrier(s.id) }}{{ linkRate(s.id) }}</i></span
-                    >
-                  }
-                </span>
+                @if (game.rates[s.id] > 0.05) {
+                  <span class="speed">⚡ {{ fmt(game.rates[s.id]) }} {{ unitOf[s.id] }}/s</span>
+                }
+                @if (waitingIn(s.id) >= 1 || waitingOut(s.id) >= 1 || linkRate(s.id)) {
+                  <span class="flow">
+                    @if (s.id !== 'code' && waitingIn(s.id) >= 1) {
+                      <span class="in" title="Queued here, waiting to be worked on"
+                        >📥 {{ fmt(waitingIn(s.id)) }} <small>in</small></span
+                      >
+                    }
+                    @if (s.id !== 'ship' && (waitingOut(s.id) >= 1 || linkRate(s.id))) {
+                      <span
+                        class="out"
+                        [class.jam]="s.id === 'code' ? game.wifiJam : game.beltJam"
+                        [title]="linkTitle(s.id)"
+                        >📦 {{ fmt(waitingOut(s.id)) }} <small>out</small>
+                        <i>{{ carrier(s.id) }}{{ linkRate(s.id) }}</i></span
+                      >
+                    }
+                  </span>
+                }
               </span>
               @if (game.bottleneck === s.id) {
                 <i class="tag">slowest</i>
@@ -324,6 +325,8 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
           }
           @if (game.station && game.station !== 'lab') {
             <button class="mash" (pointerdown)="mash($event)">MASH! <kbd>space</kbd></button>
+          } @else if (!game.station && has('apm')) {
+            <button class="mash hop for-touch" (pointerdown)="mash($event)">JUMP</button>
           }
         </div>
 
@@ -345,12 +348,14 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
           </form>
         }
 
-        <div class="ticker">
-          <span class="badge">NEWS</span>
-          @for (n of news(); track n.id) {
-            <span class="line">{{ n.text }}</span>
-          }
-        </div>
+        @if (has('news')) {
+          <div class="ticker reveal-up">
+            <span class="badge">NEWS</span>
+            @for (n of news(); track n.id) {
+              <span class="line">{{ n.text }}</span>
+            }
+          </div>
+        }
       </main>
 
       <aside class="shop">
@@ -362,7 +367,10 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
         <section>
           <h2>
             💻 Laptop
-            <small>{{ laptops[game.laptopTier].name }} · carries {{ fmt(game.laptopCap) }}</small>
+            <small
+              >{{ laptops[game.laptopTier].name
+              }}{{ game.hauling ? ' · carries ' + fmt(game.laptopCap) : '' }}</small
+            >
           </h2>
           @if (game.nextLaptop; as l) {
             <button
@@ -375,7 +383,10 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               <span class="body">
                 <b>{{ l.name }}</b>
                 <small>{{ l.desc }}</small>
-                <small class="fx">Carries {{ fmt(l.cap) }} apps · ×1.25 your hands</small>
+                <small class="fx"
+                  >{{ game.hauling ? 'Carries ' + fmt(l.cap) + ' builds · ' : '' }}×1.25 your
+                  hands</small
+                >
               </span>
               <span class="cost">{{ money(l.cost) }}</span>
             </button>
@@ -384,117 +395,126 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
           }
         </section>
 
-        <section>
-          <h2>📶 Network <small>moves work between stations by itself</small></h2>
-          @if (game.nextWifi; as w) {
-            <button
-              class="item rules"
-              [class.afford]="game.cash >= w.cost"
-              [disabled]="game.cash < w.cost"
-              (click)="buy(game.buyWifi())"
-            >
-              <span class="emoji">📶</span>
-              <span class="body">
-                <b>{{ w.name }}</b>
-                <small>{{ w.desc }}</small>
-                <small class="fx"
-                  >BUILD ➜ TEST: {{ linkText(w.rate) }} (now {{ linkText(game.wifiRate) }})</small
+        @if (has('network')) {
+          <section>
+            <h2>📶 Network <small>moves builds between stations by itself</small></h2>
+            @if (game.nextWifi; as w) {
+              <button
+                class="item rules"
+                [class.afford]="game.cash >= w.cost"
+                [disabled]="game.cash < w.cost"
+                (click)="buy(game.buyWifi())"
+              >
+                <span class="emoji">📶</span>
+                <span class="body">
+                  <b>{{ w.name }}</b>
+                  <small>{{ w.desc }}</small>
+                  <small class="fx"
+                    >BUILD ➜ TEST: {{ linkText(w.rate) }} (now {{ linkText(game.wifiRate) }})</small
+                  >
+                </span>
+                <span class="cost">{{ money(w.cost) }}</span>
+              </button>
+            }
+            @if (game.nextBelt; as b) {
+              <button
+                class="item rules"
+                [class.afford]="game.cash >= b.cost"
+                [disabled]="game.cash < b.cost"
+                (click)="buy(game.buyBelt())"
+              >
+                <span class="emoji">🛤️</span>
+                <span class="body">
+                  <b>{{ b.name }}</b>
+                  <small>{{ b.desc }}</small>
+                  <small class="fx"
+                    >TEST ➜ SHIP: {{ linkText(b.rate) }} (now {{ linkText(game.beltRate) }})</small
+                  >
+                </span>
+                <span class="cost">{{ money(b.cost) }}</span>
+              </button>
+            }
+            @if (!game.hauling) {
+              <div class="card">
+                <small
+                  >Everything moves itself. Your laptop is now a very expensive dashboard.</small
                 >
-              </span>
-              <span class="cost">{{ money(w.cost) }}</span>
-            </button>
-          }
-          @if (game.nextBelt; as b) {
-            <button
-              class="item rules"
-              [class.afford]="game.cash >= b.cost"
-              [disabled]="game.cash < b.cost"
-              (click)="buy(game.buyBelt())"
-            >
-              <span class="emoji">🛤️</span>
-              <span class="body">
-                <b>{{ b.name }}</b>
-                <small>{{ b.desc }}</small>
-                <small class="fx"
-                  >TEST ➜ SHIP: {{ linkText(b.rate) }} (now {{ linkText(game.beltRate) }})</small
-                >
-              </span>
-              <span class="cost">{{ money(b.cost) }}</span>
-            </button>
-          }
-          @if (!game.hauling) {
-            <div class="card">
-              <small>Everything moves itself. Your laptop is now a very expensive tray.</small>
-            </div>
-          }
-        </section>
+              </div>
+            }
+          </section>
+        }
 
-        <section>
-          <h2>
-            🏢 HQ <small>{{ venues[game.venue].emoji }} {{ venues[game.venue].name }}</small>
-          </h2>
-          @if (game.nextVenue; as v) {
-            <button
-              class="item big"
-              [class.afford]="game.cash >= v.cost"
-              [disabled]="game.cash < v.cost"
-              (click)="buy(game.buyVenue())"
-            >
-              <span class="emoji">{{ v.emoji }}</span>
-              <span class="body">
-                <b>Move to {{ v.name }}</b>
-                <small>{{ v.tagline }}</small>
-                <small class="fx"
-                  >Your bots and your piles stay behind. New hires: ×{{ v.botSpeed }} faster, ×{{
-                    v.botCost
-                  }}
-                  pricier · room for {{ room(v.botCap) }} of each</small
-                >
-              </span>
-              <span class="cost">{{ money(v.cost) }}</span>
-            </button>
-          } @else {
-            <div class="card"><small>There is nowhere higher to go. Literally.</small></div>
-          }
-        </section>
+        @if (has('hq')) {
+          <section>
+            <h2>
+              🏢 HQ <small>{{ venues[game.venue].emoji }} {{ venues[game.venue].name }}</small>
+            </h2>
+            @if (game.nextVenue; as v) {
+              <button
+                class="item big"
+                [class.afford]="game.cash >= v.cost"
+                [class.sure]="confirmMove()"
+                [disabled]="game.cash < v.cost"
+                (click)="moveOut()"
+              >
+                <span class="emoji">{{ v.emoji }}</span>
+                <span class="body">
+                  <b>{{ confirmMove() ? 'Sure? Click again to move' : 'Move to ' + v.name }}</b>
+                  <small>{{ v.tagline }}</small>
+                  <small class="fx"
+                    >Your bots and your piles stay behind. New hires: ×{{ v.botSpeed }} faster, ×{{
+                      v.botCost
+                    }}
+                    pricier · room for {{ room(v.botCap) }} of each</small
+                  >
+                </span>
+                <span class="cost">{{ money(v.cost) }}</span>
+              </button>
+            } @else {
+              <div class="card"><small>There is nowhere higher to go. Literally.</small></div>
+            }
+          </section>
+        }
 
-        <section>
-          <h2>🧠 Model</h2>
-          <div class="card current">
-            <b>{{ game.model.name }}</b>
-            <small>{{ game.model.tagline }}</small>
-            <small class="fx">
-              Fine-tuned {{ tuneText() }} from judging at TRAIN (resets with a new model)
-            </small>
-          </div>
-          @if (game.nextModel; as next) {
-            <button
-              class="item big"
-              [class.afford]="game.training === null && game.cash >= next.cost"
-              [disabled]="game.training !== null || game.cash < next.cost"
-              (click)="buy(game.buyModel())"
-            >
-              <span class="emoji">🎓</span>
-              <span class="body">
-                <b>Train {{ next.name }}</b>
-                <small>{{ next.tagline }}</small>
-                <small class="fx"
-                  >×{{ next.speed }} speed for everyone · ×{{ next.value }} app value</small
-                >
-                @if (game.training !== null) {
-                  <span class="bar"><i [style.width.%]="game.trainingProgress * 100"></i></span>
-                }
-              </span>
-              <span class="cost">{{
-                game.training !== null ? 'training…' : money(next.cost)
-              }}</span>
-            </button>
-          } @else {
-            <div class="card">
-              <small>This is as smart as it gets. It is a little scary.</small>
+        @if (has('model')) {
+          <section>
+            <h2>🧠 Model</h2>
+            <div class="card current">
+              <b>{{ game.model.name }}</b>
+              <small>{{ game.model.tagline }}</small>
+              <small class="fx">
+                Fine-tuned {{ tuneText() }} from judging at TRAIN (resets with a new model)
+              </small>
             </div>
-          }
-        </section>
+            @if (game.nextModel; as next) {
+              <button
+                class="item big"
+                [class.afford]="game.training === null && game.cash >= next.cost"
+                [disabled]="game.training !== null || game.cash < next.cost"
+                (click)="buy(game.buyModel())"
+              >
+                <span class="emoji">🎓</span>
+                <span class="body">
+                  <b>Train {{ next.name }}</b>
+                  <small>{{ next.tagline }}</small>
+                  <small class="fx"
+                    >×{{ next.speed }} speed for everyone · ×{{ next.value }} app value</small
+                  >
+                  @if (game.training !== null) {
+                    <span class="bar"><i [style.width.%]="game.trainingProgress * 100"></i></span>
+                  }
+                </span>
+                <span class="cost">{{
+                  game.training !== null ? 'training…' : money(next.cost)
+                }}</span>
+              </button>
+            } @else {
+              <div class="card">
+                <small>This is as smart as it gets. It is a little scary.</small>
+              </div>
+            }
+          </section>
+        }
 
         <section>
           <h2>
@@ -576,43 +596,45 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
           }
         </section>
 
-        <section>
-          <h2>🦾 Body <small>cybernetic implants</small></h2>
-          @for (t of implants; track t.id) {
-            @if (game.nextImplant(t.id); as lvl) {
-              <button
-                class="item"
-                [class.afford]="game.cash >= lvl.cost"
-                [disabled]="game.cash < lvl.cost"
-                (click)="buy(game.buyImplant(t.id))"
-              >
-                <span class="emoji">{{ t.emoji }}</span>
-                <span class="body">
-                  <b>{{ lvl.name }}</b>
-                  <small>{{ lvl.desc }}</small>
-                  <small class="fx">{{ t.title }}: {{ t.effect }}</small>
-                  <span class="pips">
-                    @for (l of t.levels; track $index) {
-                      <i [class.on]="$index < game.implants[t.id]"></i>
-                    }
-                  </span>
-                </span>
-                <span class="cost">{{ money(lvl.cost) }}</span>
-              </button>
-            } @else {
-              <div class="item locked">
-                <span class="emoji">{{ t.emoji }}</span>
-                <span class="body"
-                  ><b>{{ t.title }}: fully upgraded</b
-                  ><small>No original parts remain.</small></span
+        @if (has('body')) {
+          <section>
+            <h2>🦾 Body <small>cybernetic implants</small></h2>
+            @for (t of implants; track t.id) {
+              @if (game.nextImplant(t.id); as lvl) {
+                <button
+                  class="item"
+                  [class.afford]="game.cash >= lvl.cost"
+                  [disabled]="game.cash < lvl.cost"
+                  (click)="buy(game.buyImplant(t.id))"
                 >
-              </div>
+                  <span class="emoji">{{ t.emoji }}</span>
+                  <span class="body">
+                    <b>{{ lvl.name }}</b>
+                    <small>{{ lvl.desc }}</small>
+                    <small class="fx">{{ t.title }}: {{ t.effect }}</small>
+                    <span class="pips">
+                      @for (l of t.levels; track $index) {
+                        <i [class.on]="$index < game.implants[t.id]"></i>
+                      }
+                    </span>
+                  </span>
+                  <span class="cost">{{ money(lvl.cost) }}</span>
+                </button>
+              } @else {
+                <div class="item locked">
+                  <span class="emoji">{{ t.emoji }}</span>
+                  <span class="body"
+                    ><b>{{ t.title }}: fully upgraded</b
+                    ><small>No original parts remain.</small></span
+                  >
+                </div>
+              }
             }
-          }
-        </section>
+          </section>
+        }
         <footer class="for-keys">
-          Auto-saves. Tab opens and closes this shop · click the world to grab the mouse · WASD walk
-          · 1-4 auto-walk · space to mash.
+          Auto-saves. Tab opens and closes this shop · click the world to look around · WASD walk ·
+          1-4 walk to a station · space to mash (or jump).
         </footer>
         <footer class="for-touch">
           Auto-saves. Left thumb walks · right thumb looks · tap the floor or a station to walk
@@ -621,39 +643,21 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
       </aside>
 
       @if (showIntro()) {
-        <div class="modal">
+        <div class="modal title-card">
           <div class="sheet">
             <h1>Vibe Tycoon</h1>
             <p>
-              It is the dawn of the AI era. You have a garage, a keyboard, and posture that a
-              chiropractor would describe as "a cry for help".
+              A garage. A hand-me-down laptop. An AI that is mostly autocorrect.<br />
+              <b>Build an app, test it, ship it.</b> Then never do it by hand again.
             </p>
-            <ol>
-              <li>
-                <b>BUILD</b> — walk to the desk and start prompting. Apps appear on your laptop.
-              </li>
-              <li>
-                <b>TEST</b> — carry the laptop over and paste the error messages back into the model
-                until it stops yelling.
-              </li>
-              <li><b>SHIP</b> — carry whatever survived to the launch pad. Get paid.</li>
-            </ol>
-            <p>
-              Buy a bigger laptop, then bots, then Wi-Fi so nobody has to carry anything. Train
-              smarter models, bolt cybernetics onto your body, move out of the garage, and scale up
-              until you are shipping <b>millions of apps per minute</b>.
-            </p>
+            <button class="go" (click)="start()">Start ➜</button>
             <p class="keys for-touch">
-              Left thumb walks · right thumb looks around · tap the floor or a station to walk there
-              · tap <b>MASH</b> to work harder · 🛒 opens the shop
+              Left thumb walks · right thumb looks · tap a thing to go there
             </p>
             <p class="keys for-keys">
-              Click the world to grab the mouse and look around · <kbd>W</kbd><kbd>A</kbd
-              ><kbd>S</kbd><kbd>D</kbd> walk · <kbd>Esc</kbd> frees the cursor for the shop ·
-              <kbd>1</kbd>-<kbd>4</kbd> or click a station to auto-walk there · <kbd>space</kbd> to
-              work harder
+              <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · mouse looks ·
+              <kbd>space</kbd> works · <kbd>Esc</kbd> frees the cursor
             </p>
-            <button class="go" (click)="showIntro.set(false)">Let's vibe ➜</button>
           </div>
         </div>
       }
@@ -765,6 +769,14 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               />
               <b>{{ lookSpeed() }}%</b>
             </div>
+            <div class="seg small">
+              <button [class.on]="invertY()" (click)="toggle(invertY)">
+                Invert look <small>push up to look down</small>
+              </button>
+              <button [class.on]="calm()" (click)="toggle(calm)">
+                Steady camera <small>no head bob, shake or speed zoom</small>
+              </button>
+            </div>
             @if (!mobile) {
               <h3>
                 Keys <small>click one, then press the key you want</small>
@@ -783,11 +795,14 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 }
               </div>
               <small
-                >Esc, the arrow keys and 1-4 always work. Clicking the world grabs the mouse.</small
+                >Esc, the arrow keys and 1-4 always work. Clicking the world grabs the mouse; away
+                from a station, the mash key jumps.</small
               >
             }
             <br />
-            <small class="perf">Vibe Tycoon v{{ version }} · {{ perf() }}</small>
+            <small class="perf"
+              >Vibe Tycoon v{{ version }} · played {{ fmtTime(game.time) }} · {{ perf() }}</small
+            >
             <h3>Start over <small>wipes the save, trophies and all</small></h3>
             <button class="go ghost" (click)="reset()">
               {{ confirmReset() ? 'Really? Wipe it ↺' : 'New game ↺' }}
@@ -924,6 +939,11 @@ export class App implements OnDestroy {
   protected readonly musicMode = signal<MusicMode>('synth');
   /** how fast the view turns under the mouse or a thumb, as a percentage of the default */
   protected readonly lookSpeed = signal(100);
+  protected readonly invertY = signal(false);
+  /** no head bob, caffeine shake or speed-stretched lens, for anyone first-person games make queasy */
+  protected readonly calm = signal(false);
+  /** moving day leaves every bot behind, so the button asks twice */
+  protected readonly confirmMove = signal(false);
   /** phone and tablet apps have no keyboard to explain and no window to close */
   protected readonly canQuit = platform.canQuit;
   protected readonly mobile = platform.mobile;
@@ -974,8 +994,11 @@ export class App implements OnDestroy {
     effect(() => {
       const quiet =
         this.rebinding() !== null ||
+        this.showIntro() ||
         this.showSettings() ||
         this.showTrophies() ||
+        this.showWin() ||
+        this.showComplete() ||
         this.quitScreen();
       if (this.world) this.world.suspended = quiet;
     });
@@ -1042,6 +1065,13 @@ export class App implements OnDestroy {
       e.preventDefault();
       if (e.code !== 'Escape') this.assignBind(this.rebinding()!, e.code);
       this.rebinding.set(null);
+      return;
+    }
+    if (this.showIntro()) {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        this.start();
+      }
       return;
     }
     const b = this.binds();
@@ -1125,6 +1155,66 @@ export class App implements OnDestroy {
         this.save();
         break;
     }
+  }
+
+  /** The title card's one button: into the garage, with the mouse already looking around. */
+  protected start() {
+    this.showIntro.set(false);
+    if (!this.world?.input.touch) this.world?.grabMouse();
+  }
+
+  /**
+   * The screen starts nearly empty and fills in as the game does: a readout appears the first
+   * time it has something to say, a shop section when you could nearly afford what is in it.
+   * All of it is worked out from the save, so a returning player sees what they had.
+   */
+  protected has(what: Reveal): boolean {
+    const g = this.game;
+    switch (what) {
+      case 'apm':
+      case 'clock':
+        return g.apps >= 1;
+      case 'model':
+        return g.labUnlocked;
+      case 'shop':
+        return g.lifetime > 0 || g.cash > 0;
+      case 'trophies':
+        return g.achieved.size > 0;
+      case 'news':
+        return g.lifetime >= 25;
+      case 'bodycam':
+      case 'body':
+        return g.lifetime >= 5 || IMPLANTS.some((t) => g.implants[t.id] > 0);
+      case 'network':
+        return g.wifiTier > 0 || g.beltTier > 0 || g.lifetime >= WIFI[1].cost * 0.25;
+      case 'hq':
+        return g.venue > 0 || g.lifetime >= VENUES[1].cost * 0.25;
+    }
+  }
+
+  /** what is queued at a station, and what is finished there and waiting to move on */
+  protected waitingIn(stage: Stage): number {
+    return stage === 'test' ? this.game.inbox : stage === 'ship' ? this.game.dock : 0;
+  }
+  protected waitingOut(stage: Stage): number {
+    return stage === 'code' ? this.game.desk : stage === 'test' ? this.game.outbox : 0;
+  }
+
+  /** Moving leaves the bots behind: with any on the payroll, the first click only asks. */
+  protected moveOut() {
+    const c = this.game.counts;
+    if (c.coder + c.tester + c.drone > 0 && !this.confirmMove()) {
+      this.confirmMove.set(true);
+      setTimeout(() => this.confirmMove.set(false), 4000);
+      return;
+    }
+    this.confirmMove.set(false);
+    this.buy(this.game.buyVenue());
+  }
+
+  protected toggle(setting: { update(fn: (v: boolean) => boolean): void }) {
+    setting.update((v) => !v);
+    this.applySettings();
   }
 
   private toast(text: string, tone: string) {
@@ -1266,7 +1356,7 @@ export class App implements OnDestroy {
     const now = performance.now();
     // the numbers in a hint change every tick; the advice does not
     const key = text.replace(/[\d.,]+[KMBTQaixSpOcNoDc]*/g, '#');
-    const status = !!this.game.station || /^(🧯|🚨|🔥|👉 Step|🧠 Good answer)/.test(text);
+    const status = !!this.game.station || text.startsWith('👉');
     if (key !== this.hintKey) {
       this.hintKey = key;
       this.hintSince = now;
@@ -1286,72 +1376,47 @@ export class App implements OnDestroy {
     return t < 1 ? `+${(t * 100).toFixed(1)}%` : `×${fmt(1 + t)}`;
   }
 
+  /**
+   * One short line under the view, and usually none. The marker in the world says where to go; this
+   * only names the thing in your hands, and stops explaining a key once you have plainly found it.
+   */
   protected hint(): string {
     const g = this.game;
-    if (g.incident && g.station === g.incident.stage) return '🧯 Fixing it… MASH!';
-    if (g.card) {
-      return g.training !== null
-        ? WORKING.lab
-        : `🧠 Good answer or bad answer? A/← thumbs down, D/→ thumbs up. Each right call fine-tunes ${g.model.name} by ${(TUNE_STEP * 100).toFixed(1)}% on top of the last, so it snowballs until you replace it.`;
+    const learning = g.stats.taps < 30 ? ' mash SPACE to go faster' : '';
+    if (g.incident && g.station === g.incident.stage) return '🧯 Fixing it… mash SPACE!';
+    if (g.card)
+      return g.stats.judged < 8
+        ? `🧠 Good answer, or bad? Every right call makes ${g.model.name} ${(TUNE_STEP * 100).toFixed(1)}% better, compounding.`
+        : '';
+    if (g.station === 'bulb') return g.bulbFlickering ? '💡 Swapping the tube… mash SPACE!' : '';
+    if (g.station === 'lab')
+      return g.training !== null ? '🧠 Training. It takes as long as it takes.' : '';
+    const next = g.nextStop;
+    const full = g.laptopLoad >= g.laptopCap * 0.999;
+    if (g.station === 'code') {
+      if (next === 'test' && full) return '💻 Laptop full. Carry it to TEST.';
+      return learning && '✨ Building…' + learning;
     }
-    if (g.station === 'bulb')
-      return g.bulbFlickering
-        ? '💡 Changing the bulb… mash SPACE!'
-        : '💡 The light is fine now. Honestly, well done.';
-    if (g.station === 'lab' && g.training !== null) return WORKING.lab;
-    // while the network cannot move everything, tell the player what their laptop is for
-    if (g.hauling) {
-      const lap = g.laptop;
-      const full = g.laptopLoad >= g.laptopCap * 0.999;
-      const load = `${fmt(Math.floor(g.laptopLoad))}/${fmt(g.laptopCap)}`;
-      if (g.station === 'code' && !g.wifiUnlimited) {
-        return full
-          ? '💻 Laptop full of fresh builds! Carry them to TEST (press 2).'
-          : `✨ Prompting apps onto your laptop… ${load}. Mash SPACE to prompt faster.`;
-      }
-      if (g.station === 'test') {
-        if (full && lap.builds >= 1 && !g.beltUnlimited)
-          return '💻 Laptop full of tested builds! Carry them to SHIP (press 4).';
-        if (g.inbox > 0.5 && g.counts.tester === 0)
-          return '🧪 Pasting errors back into the model… mash SPACE! Fixed builds hop back onto your laptop.';
-        if (g.inbox > 0.5) {
-          // builds load the instant they exist; the wait is the gremlins still testing
-          return `🧪 Gremlins are still testing ${fmt(Math.floor(g.inbox))}… each build hops onto your laptop as it finishes. Mash SPACE to help.`;
-        }
-        if (lap.builds >= 1 && !g.beltUnlimited)
-          return '💻 Tested builds loaded. Carry them to SHIP (press 4).';
-      }
-      if (g.station === 'ship' && g.dock > 0.5 && g.counts.drone === 0)
-        return '🚀 Shipping… mash SPACE!';
-      if (!g.station) {
-        if (lap.builds >= 1)
-          return '👉 You are carrying tested builds. Take them to SHIP (press 4).';
-        if (lap.code >= 1) {
-          return full
-            ? '👉 Your laptop is full of fresh builds. Take them to TEST (press 2).'
-            : '👉 You are carrying fresh builds. Take them to TEST (press 2), or fill up at BUILD first.';
-        }
-        if (g.beltJam)
-          return `🛤️ The ${this.belts[g.beltTier].name} only moves ${fmt(g.beltRate)}/s and builds are piling up at TEST. Upgrade it in the shop, or carry the overflow.`;
-        if (g.wifiJam)
-          return `📶 ${this.wifi[g.wifiTier].name} only moves ${fmt(g.wifiRate)}/s and fresh builds are piling up at BUILD. Upgrade it in the shop, or carry the overflow.`;
-        if (!g.beltUnlimited && g.outbox >= 1) {
-          return g.beltTier === 0 && g.outbox > g.laptopCap * 2
-            ? '👉 Builds are piling up at TEST. Carry them, or buy something in the Network section so they move themselves.'
-            : '👉 Tested builds are waiting at TEST. Go pick them up (press 2).';
-        }
-        if (!g.wifiUnlimited && g.desk >= 1)
-          return '👉 Fresh builds are piling up at BUILD. Go pick them up (press 1).';
-        if (g.apps < 1)
-          return '👉 Step 1: walk up to the BUILD desk (press 1, click it, or WASD) and start prompting.';
-      }
-      if (g.wifiTier === 0 && g.desk > g.laptopCap * 3)
-        return '📦 Builds are piling up faster than you can carry them. Bigger laptop, or buy Wi-Fi in the Network section so some of them move themselves.';
+    if (g.station === 'test') {
+      if (next === 'ship') return '💻 Tested. Carry them to SHIP.';
+      if (g.inbox > 0.5) return learning && '🧪 Testing…' + learning;
+      if (g.apps < 1 && g.outbox < 1) return '🧪 Nothing to test yet. Builds come from BUILD.';
     }
-    if (g.station) return WORKING[g.station] + ' Mash SPACE (or tap) to go faster.';
-    // with the mouse grabbed and nothing to say, say nothing
-    if (this.mouseLook()) return '';
-    return '🖱️ Click the world to look around with the mouse. WASD to walk · Tab for the shop.';
+    if (g.station === 'ship') {
+      if (g.dock > 0.5 && g.counts.drone === 0) return learning && '🚀 Shipping…' + learning;
+      if (g.apps < 1) return '🚀 Nothing to ship yet. Tested builds come from TEST.';
+    }
+    if (g.station) return '';
+    // the first lap of the loop is walked with a hand on the shoulder; after that, the marker will do
+    if (next && g.apps < 1)
+      return `👉 Walk to ${SIGN[next]}` + (g.stats.meters < 4 ? ' — WASD, or click it' : '');
+    if (g.beltJam)
+      return `🛤️ Tested builds are piling up at TEST: the ${this.belts[g.beltTier].name} only moves ${fmt(g.beltRate)}/s.`;
+    if (g.wifiJam)
+      return `📶 Builds are piling up at BUILD: ${this.wifi[g.wifiTier].name} only moves ${fmt(g.wifiRate)}/s.`;
+    if (g.wifiTier === 0 && g.desk > g.laptopCap * 3)
+      return '📦 More builds than you can carry? The shop sells Wi-Fi.';
+    return '';
   }
 
   /** The numbers on the end-of-game screens. */
@@ -1518,6 +1583,8 @@ export class App implements OnDestroy {
       if (d.musicMode === 'synth' || d.musicMode === 'track') this.musicMode.set(d.musicMode);
       if (typeof d.lookSpeed === 'number')
         this.lookSpeed.set(Math.min(250, Math.max(25, d.lookSpeed)));
+      if (typeof d.invertY === 'boolean') this.invertY.set(d.invertY);
+      if (typeof d.calm === 'boolean') this.calm.set(d.calm);
       if (d.binds && typeof d.binds === 'object') this.binds.set({ ...DEFAULT_BINDS, ...d.binds });
     } catch {}
     this.applySettings();
@@ -1531,6 +1598,8 @@ export class App implements OnDestroy {
     if (this.world) {
       this.world.input.binds = this.binds();
       this.world.input.sensitivity = this.lookSpeed() / 100;
+      this.world.input.invertY = this.invertY();
+      this.world.calm = this.calm();
     }
     try {
       localStorage.setItem(
@@ -1543,6 +1612,8 @@ export class App implements OnDestroy {
           musicMuted: this.musicMuted(),
           musicMode: this.musicMode(),
           lookSpeed: this.lookSpeed(),
+          invertY: this.invertY(),
+          calm: this.calm(),
           binds: this.binds(),
         }),
       );

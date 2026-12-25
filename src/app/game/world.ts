@@ -11,12 +11,13 @@ import {
   Stage,
   StationDef,
   StationId,
+  STATION_KEYS,
   VENUES,
 } from './content';
 import { Footprint, footprints, pushOut, rect } from './collision';
 import { Controls } from './controls';
 import { fmt, money } from './format';
-import { Game, GameEvent } from './game';
+import { Game, GameEvent, MAX_AWAY_SECONDS } from './game';
 import { ball, box, clamp, damp, disposeTree, glow, label, Label, mat, torus } from './helpers';
 import { LaptopModel } from './laptop';
 import { findPath, Point } from './nav';
@@ -115,6 +116,17 @@ const WALL_LINES = [
   'You could go for a walk. The backlog could not.',
   'Your work-life balance throws a 404.',
 ];
+/** the opening in the east wall, by the launch pad: the only way out, in theory */
+const DOORWAY = { zMin: -7.5, zMax: 3.5 };
+const DOOR_COOLDOWN = 2.6;
+/** how far the skyline sits from each HQ: the garage is out in the suburbs, the tower is downtown */
+const CITY_SCALE: [number, number][] = [
+  [2.1, 0.45],
+  [1.5, 0.7],
+  [1, 1],
+  [1, 1],
+  [1, 1],
+];
 const MEOWS = ['meow', 'mrrp?', 'prrrt', '…', 'MEOW.', '*judges you*'];
 
 const EYE_HEIGHT = 1.95;
@@ -165,6 +177,22 @@ export class World {
   /** keystrokes owed by the background typing sound while working at a station */
   private typingDebt = 0;
   private wallBumpCooldown = 0;
+  /** what the laptop screen shows once nothing needs carrying: apps per minute, refreshed gently */
+  private dash = '0';
+  private dashIn = 0;
+  /** the lines not yet used this time round, so every one gets its turn before any repeats */
+  private doorLines: string[] = [];
+  /** height above the floor while jumping, and how fast that is changing */
+  private jumpY = 0;
+  private jumpV = 0;
+  private landDip = 0;
+  /** from Settings: no head bob, no caffeine shake, no speed-stretched lens */
+  calm = false;
+  /** a bouncing marker over wherever the player's legs are needed next */
+  private beacon: THREE.Mesh;
+  private waypoint = document.createElement('div');
+  private labShown = false;
+  private labCollider!: Footprint;
   private controls: Controls;
   private intent = { fwd: 0, strafe: 0, turn: 0 };
   private hands = new Viewmodel();
@@ -213,10 +241,10 @@ export class World {
   private dockStyle: string = '';
   private curtain = document.createElement('div');
   private piles = {
-    desk: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -7.0, -1.2, 'apps'),
-    inbox: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -6.3, -3.9, 'to test'),
-    outbox: new WorkPile([0xffd43b, 0xfcc419, 0xffe066], -0.7, -3.9, 'tested'),
-    dock: new WorkPile([0xffd43b, 0xfcc419, 0xffe066], 6.5, -2.4, 'to ship'),
+    desk: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -7.0, -1.2, 'built', 'OUT'),
+    inbox: new WorkPile([0x69db7c, 0x51cf66, 0x8ce99a], -6.3, -3.9, 'to test', 'IN'),
+    outbox: new WorkPile([0xffd43b, 0xfcc419, 0xffe066], -0.7, -3.9, 'tested', 'OUT'),
+    dock: new WorkPile([0xffd43b, 0xfcc419, 0xffe066], 6.5, -2.4, 'to ship', 'IN'),
   };
   private mountain = new AppMountain();
 
@@ -317,6 +345,19 @@ export class World {
     this.marker.visible = false;
     this.scene.add(this.marker);
 
+    this.beacon = new THREE.Mesh(
+      new THREE.ConeGeometry(0.42, 0.8, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffd43b }),
+    );
+    this.beacon.rotation.x = Math.PI;
+    this.beacon.visible = false;
+    const rim = new THREE.Mesh(
+      new THREE.ConeGeometry(0.52, 0.98, 4),
+      new THREE.MeshBasicMaterial({ color: 0x1b1b2f, side: THREE.BackSide }),
+    );
+    this.beacon.add(rim);
+    this.scene.add(this.beacon);
+
     this.auraRing = new THREE.Mesh(
       new THREE.RingGeometry(1.5, 1.7, 32),
       new THREE.MeshBasicMaterial({ color: 0x4dd8ff, transparent: true, opacity: 0.6 }),
@@ -378,7 +419,14 @@ export class World {
     this.bodyCam.lookAt(0, 1.45, 0);
 
     this.lab.setTier(game.tier);
+    this.labShown = game.labUnlocked;
+    this.showLab(this.labShown);
     this.setVenue(game.venue);
+    // a brand new founder walks in looking at the first thing there is to do
+    if (game.time < 1 && game.apps < 1) {
+      this.pos.set(-4.5, 0, 3.6);
+      this.yaw = 0.72;
+    }
     this.sky.setHex(SKY[Math.min(game.tier, SKY.length - 1)]);
     this.appsSeen = game.apps;
 
@@ -392,7 +440,7 @@ export class World {
       click: (nx, ny) => this.clickAt(nx, ny),
       mash: () => this.tap(),
       judge: (good) => this.judge(good),
-      station: (i) => STATIONS[i] && this.goTo(STATIONS[i].id),
+      station: (i) => STATION_KEYS[i] && this.goTo(STATION_KEYS[i]),
       lockChanged: (locked) => {
         // the mouse was just captured: the HUD gets its menus out of the way
         if (locked) this.hooks.onLocked();
@@ -497,7 +545,10 @@ export class World {
       if (def.id === 'lab') this.lab = prop as LabProp;
       const [hw, back, front] = footprints[def.id];
       // a station's footprint is tuned by hand: it decides how close you stand to work at it
-      this.fixedColliders.push(rect(def.x, def.z + (front - back) / 2, hw, (front + back) / 2));
+      const footprint = rect(def.x, def.z + (front - back) / 2, hw, (front + back) / 2);
+      // the lab is only solid once it has been delivered
+      if (def.id === 'lab') this.labCollider = footprint;
+      else this.fixedColliders.push(footprint);
 
       const sign = label(def.label, SIGN_COLORS[def.id], '#1b1b2f', 1.15);
       sign.sprite.position.set(def.x, def.id === 'ship' ? 5.0 : 4.3, def.z);
@@ -555,7 +606,20 @@ export class World {
     this.bodyFrame.innerHTML = '<span>BODY CAM</span>';
     this.floaters.className = 'floaters';
     this.curtain.className = 'curtain';
-    this.overlay.append(vision, this.bodyFrame, this.floaters, this.curtain);
+    this.waypoint.className = 'waypoint';
+    this.waypoint.hidden = true;
+    this.overlay.append(vision, this.bodyFrame, this.floaters, this.waypoint, this.curtain);
+  }
+
+  /** The TRAIN rig is delivered once a better model is nearly affordable; until then, bare floor. */
+  private showLab(on: boolean) {
+    const st = this.stations.find((s) => s.def.id === 'lab')!;
+    st.prop.group.visible = st.sign.sprite.visible = st.ring.visible = on;
+    this.refreshColliders();
+  }
+
+  private stationShown(s: StationRig) {
+    return s.def.id !== 'lab' || this.labShown;
   }
 
   /** Swap the building around the stations (and the light, and the view) for another one. */
@@ -587,6 +651,8 @@ export class World {
     this.ground.position.y = -v.elevation - 0.3;
     (this.ground.material as THREE.MeshStandardMaterial).color.setHex(v.outside);
     this.city.position.y = -v.elevation - 0.3;
+    const [far, low] = CITY_SCALE[Math.min(level, CITY_SCALE.length - 1)];
+    this.city.scale.set(far, low, far);
     // the deck outside depends on how high up you are
     if ((v.dock || '') !== this.dockStyle) {
       this.scene.remove(this.dockSlab);
@@ -603,6 +669,7 @@ export class World {
   private refreshColliders() {
     this.colliders = [
       ...this.fixedColliders,
+      ...(this.labShown ? [this.labCollider] : []),
       ...(this.venue?.colliders ?? []),
       ...Object.values(this.piles).map((p) => p.footprint),
       ...this.racks.map((r) => r.footprint),
@@ -662,7 +729,9 @@ export class World {
   /** A click at normalized screen coords: stations are walked to (or mashed), floor is walked on. */
   private clickAt(nx: number, ny: number) {
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
-    const hits = this.raycaster.intersectObjects(this.stations.map((s) => s.hit));
+    const hits = this.raycaster.intersectObjects(
+      this.stations.filter((s) => this.stationShown(s)).map((s) => s.hit),
+    );
     if (hits.length) {
       const st = this.stations.find((s) => s.hit === hits[0].object)!;
       if (this.game.station === st.def.id) this.tap();
@@ -704,6 +773,7 @@ export class World {
       return;
     }
     const st = this.stations.find((s) => s.def.id === id)!;
+    if (!this.stationShown(st)) return;
     this.walkTo(st.spot.clone(), st);
   }
 
@@ -761,7 +831,24 @@ export class World {
       this.hands.mash();
       this.rig.squash();
       this.sfx.clack();
-    }
+    } else this.jump();
+  }
+
+  /**
+   * Away from the stations the mash key has nothing to mash, so it does what that key does in
+   * every other first-person game. It is no use at all, which is the point.
+   */
+  jump() {
+    if (this.jumpY > 0 || this.parade || this.suspended || this.typing) return;
+    // on the way to a station, or stepping onto its spot, the key is about to mean "work"
+    if (this.targetStation) return;
+    if (this.stations.some((s) => this.stationShown(s) && s.spot.distanceTo(this.pos) < 1.2))
+      return;
+    this.jumpV = 4.7 + 0.35 * this.game.implants.legs;
+    this.jumpY = 1e-3;
+    this.game.hopped();
+    this.rig.squash();
+    this.sfx.hop();
   }
 
   get mouseLook() {
@@ -808,7 +895,7 @@ export class World {
       info.reset();
       if (dt > 0.25) {
         // the tab was in the background: let the bots catch up quietly
-        this.fastForward(Math.min(dt, 2 * 3600));
+        this.fastForward(Math.min(dt, MAX_AWAY_SECONDS));
         dt = 0.016;
       }
       // one bad frame must never take the whole game down with it
@@ -936,7 +1023,7 @@ export class World {
       this.hands.setFingers(g.implants.fingers);
       this.overlay.dataset['eyes'] = String(g.implants.eyes);
     }
-    const buzz = g.caffeineShakes ? 1 : 0;
+    const buzz = g.caffeineShakes && !this.calm ? 1 : 0;
     this.overlay.dataset['caffeine'] = String(buzz);
     this.hands.update(dt, this.pose, this.camera.aspect, buzz);
     // the hands clack away on their own while you stand at a station; mashing adds louder ones
@@ -963,7 +1050,19 @@ export class World {
     this.piles.outbox.set(g.outbox, dt);
     this.piles.dock.set(g.dock, dt);
     this.mountain.set(g.apps, g.shipAvg, dt);
-    this.laptop.set(g.laptopTier, g.laptop.code, g.laptop.builds, g.laptopCap, g.hauling);
+    this.dashIn -= dt;
+    if (this.dashIn <= 0) {
+      this.dashIn = 0.4;
+      this.dash = fmt(g.appsPerMin);
+    }
+    this.laptop.set(
+      g.laptopTier,
+      g.laptop.code,
+      g.laptop.builds,
+      g.laptopCap,
+      g.hauling,
+      this.dash,
+    );
     this.laptop.update(dt, this.pose, this.t);
 
     this.updateStations(dt);
@@ -1032,15 +1131,24 @@ export class World {
     }
     this.collide();
     // only the doorway on the shipping side leads anywhere; walls and windows are just walls
-    const outside = this.pos.x > BOUNDS.x && this.pos.z > -7.5 && this.pos.z < 3.5;
+    const outside = this.pos.x > BOUNDS.x && this.pos.z > DOORWAY.zMin && this.pos.z < DOORWAY.zMax;
     this.pos.x = clamp(this.pos.x, -BOUNDS.x, BOUNDS.x);
     this.pos.z = clamp(this.pos.z, BOUNDS.zMin, BOUNDS.zMax);
     // walking into the edge of the world gets a gentle reminder of why you cannot leave
     this.wallBumpCooldown -= dt;
-    if (outside && (fwd || strafe) && this.wallBumpCooldown <= 0) {
-      this.wallBumpCooldown = 9;
-      this.hudFloater(WALL_LINES[Math.floor(Math.random() * WALL_LINES.length)], 'note');
+    if (outside && (fwd || strafe)) this.tryTheDoor();
+
+    // up, and inevitably back down
+    if (this.jumpY > 0) {
+      this.jumpV -= (g.implants.legs >= 4 ? 10 : 17) * dt;
+      this.jumpY += this.jumpV * dt;
+      if (this.jumpY <= 0) {
+        this.jumpY = this.jumpV = 0;
+        this.landDip = 1;
+        this.sfx.thunk(true);
+      }
     }
+    this.landDip = damp(this.landDip, 0, 9, dt);
     const moved = before.distanceTo(this.pos);
     this.playerVel.subVectors(this.pos, before).divideScalar(Math.max(dt, 1e-3));
     g.walked(moved);
@@ -1060,7 +1168,11 @@ export class World {
     }
 
     let at: StationRig | null = null;
-    if (!moving) at = this.stations.find((s) => s.spot.distanceTo(this.pos) < 1.2) ?? null;
+    if (!moving && this.jumpY === 0) {
+      at =
+        this.stations.find((s) => this.stationShown(s) && s.spot.distanceTo(this.pos) < 1.2) ??
+        null;
+    }
     if (at) {
       this.pos.x = damp(this.pos.x, at.spot.x, 10, dt);
       this.pos.z = damp(this.pos.z, at.spot.z, 10, dt);
@@ -1069,6 +1181,7 @@ export class World {
     const atBulb =
       !at &&
       !moving &&
+      this.jumpY === 0 &&
       g.venue === 1 &&
       Math.hypot(BULB_SPOT.x - this.pos.x, BULB_SPOT.z - this.pos.z) < 1.2;
     if (atBulb) {
@@ -1087,10 +1200,33 @@ export class World {
     return moving ? 'walk' : at || atBulb ? 'work' : 'idle';
   }
 
+  /** One of the reasons you cannot leave, each used once before any comes round again. */
+  private tryTheDoor() {
+    if (this.wallBumpCooldown > 0) return;
+    this.wallBumpCooldown = DOOR_COOLDOWN;
+    if (!this.doorLines.length) {
+      this.doorLines = [...WALL_LINES];
+      for (let i = this.doorLines.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.doorLines[i], this.doorLines[j]] = [this.doorLines[j], this.doorLines[i]];
+      }
+    }
+    this.game.triedToLeave();
+    this.hudFloater(this.doorLines.pop()!, 'note');
+  }
+
   private arrive() {
     const st = this.targetStation;
     this.target = null;
     this.targetStation = null;
+    // a tap on the great outdoors walks you as far as the threshold
+    if (
+      !st &&
+      this.pos.x > BOUNDS.x - 0.2 &&
+      this.pos.z > DOORWAY.zMin &&
+      this.pos.z < DOORWAY.zMax
+    )
+      this.tryTheDoor();
     if (this.bulbWalk) {
       this.bulbWalk = false;
       // look up at the offending tube
@@ -1188,6 +1324,19 @@ export class World {
   private updateStations(dt: number) {
     const g = this.game;
     const bottleneck = g.bottleneck;
+    if (g.labUnlocked && !this.labShown) {
+      this.labShown = true;
+      this.showLab(true);
+      const lab = this.lab.group.position;
+      this.burst(lab.x, 2.5, lab.z, 60);
+      this.sfx.fanfare();
+      this.hooks.onEvent({
+        kind: 'toast',
+        text: '📦 Delivered: a TRAIN rig. A smarter model makes every app worth more.',
+        tone: 'big',
+      });
+    }
+    this.updateBeacon();
     for (const s of this.stations) {
       const id = s.def.id;
       const here = g.station === id;
@@ -1203,6 +1352,9 @@ export class World {
         scale = pulse * 1.2;
       } else if (here) {
         color = 0x4dd8ff;
+      } else if (g.nextStop === id) {
+        color = 0xffd43b;
+        scale = pulse;
       } else if (id === 'lab' ? g.training !== null : bottleneck === id) {
         color = id === 'lab' ? 0xe599f7 : 0xffa94d;
         scale = pulse;
@@ -1222,6 +1374,34 @@ export class World {
         );
       }
     }
+  }
+
+  /**
+   * The marker over wherever the player is needed next. In view it is a bouncing arrow above the
+   * spot to stand on; out of view it is a pointer at the edge of the screen naming the place.
+   */
+  private updateBeacon() {
+    const next = this.parade ? null : this.game.nextStop;
+    const st = next && this.stations.find((s) => s.def.id === next);
+    this.beacon.visible = !!st;
+    if (!st) {
+      this.waypoint.hidden = true;
+      return;
+    }
+    this.beacon.position.set(st.spot.x, 2.9 + Math.sin(this.t * 5) * 0.22, st.spot.z);
+    this.beacon.rotation.y = this.t * 2;
+    // where is it, from behind the player's eyes?
+    const p = new THREE.Vector3(st.spot.x, 2.2, st.spot.z).applyMatrix4(
+      this.camera.matrixWorldInverse,
+    );
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const inView = p.z < -0.5 && Math.abs(p.x / -p.z) < half * this.camera.aspect * 0.92;
+    this.waypoint.hidden = inView;
+    if (inView) return;
+    const side = p.x >= 0 ? 'right' : 'left';
+    const text = side === 'right' ? `${st.def.label} ▶` : `◀ ${st.def.label}`;
+    if (this.waypoint.textContent !== text) this.waypoint.textContent = text;
+    if (this.waypoint.dataset['side'] !== side) this.waypoint.dataset['side'] = side;
   }
 
   private updateBots(dt: number) {
@@ -1425,7 +1605,10 @@ export class World {
       const r = c.userData['radius'] as number;
       c.position.x = Math.cos(a) * r;
       c.position.z = Math.sin(a) * r - 2;
-      (c.userData['mat'] as THREE.Material).opacity = 1 - night * 0.55;
+      const m = c.userData['mat'] as THREE.MeshBasicMaterial;
+      m.opacity = 1 - night * 0.55;
+      // clouds take a little of the sky's colour, so they darken with the evening
+      m.color.setHex(0xffffff).lerp(this.sky, 0.12 + night * 0.35);
     }
     this.orbital.visible = g.owned.has('orbital');
     this.orbital.rotation.y += dt * 0.07;
@@ -1556,24 +1739,24 @@ export class World {
     const g = this.game;
     const cam = this.camera;
     const legs = g.implants.legs;
-    const buzz = g.caffeineShakes;
+    const buzz = g.caffeineShakes && !this.calm;
     // feet bob, wheels glide, hover-hips float
     const hovering = legs >= 4;
     this.hover = damp(this.hover, hovering ? 0.38 : 0, 4, dt);
-    const bobAmount = legs >= 3 ? 0 : this.walkBlend;
+    const bobAmount = legs >= 3 || this.calm || this.jumpY > 0 ? 0 : this.walkBlend;
     const bobY =
       Math.sin(this.bobPhase * 2) * 0.05 * bobAmount + (hovering ? Math.sin(this.t * 2) * 0.04 : 0);
     const roll =
       Math.sin(this.bobPhase) * 0.012 * bobAmount + (buzz ? Math.sin(this.t * 41) * 0.006 : 0);
     cam.position.set(
       this.pos.x + (buzz ? Math.sin(this.t * 53) * 0.012 : 0),
-      EYE_HEIGHT + this.hover + bobY,
+      EYE_HEIGHT + this.hover + bobY + this.jumpY - this.landDip * 0.09,
       this.pos.z,
     );
     cam.rotation.set(this.pitch, this.yaw, roll);
 
     // going fast (or being over-caffeinated) stretches the view
-    const speedy = this.walkBlend * clamp((g.walkMult - 1) * 5, 0, 14);
+    const speedy = this.calm ? 0 : this.walkBlend * clamp((g.walkMult - 1) * 5, 0, 14);
     const fov = this.fovBase + speedy + (buzz ? 5 : 0);
     if (Math.abs(cam.fov - fov) > 0.05) {
       cam.fov = damp(cam.fov, fov, 6, dt);

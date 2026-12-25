@@ -68,13 +68,23 @@ export class LaptopModel {
     this.cargo.frustumCulled = false;
     g.add(this.cargo);
     g.traverse((o) => (o.castShadow = false));
-    this.set(0, 0, 0, 1, true);
+    this.set(0, 0, 0, 1, true, '0');
   }
 
-  /** `carrying` is false once the network does the hauling: the screen just says so. */
-  set(tier: number, code: number, builds: number, cap: number, carrying: boolean) {
+  /**
+   * `carrying` is false once the network does the hauling. The laptop has nothing left to hold,
+   * so its screen becomes what a founder's laptop really is: a dashboard to stare at.
+   */
+  set(tier: number, code: number, builds: number, cap: number, carrying: boolean, dash: string) {
     const load = code + builds;
-    const key = [tier, Math.floor(code), Math.floor(builds), cap, carrying].join();
+    const key = [
+      tier,
+      Math.floor(code),
+      Math.floor(builds),
+      cap,
+      carrying,
+      carrying || dash,
+    ].join();
     if (key === this.key) return;
     const grew = load > Number(this.key.split(',')[1] ?? 0) + Number(this.key.split(',')[2] ?? 0);
     this.key = key;
@@ -98,12 +108,20 @@ export class LaptopModel {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     if (!carrying) {
-      c.fillStyle = '#63e6be';
-      c.font = 'bold 30px monospace';
-      c.fillText('ONLINE', 128, 62);
-      c.font = 'bold 17px monospace';
       c.fillStyle = '#9aa5ce';
-      c.fillText('everything moves itself', 128, 104);
+      c.font = 'bold 17px monospace';
+      c.fillText('● LIVE  apps / min', 128, 30);
+      c.fillStyle = '#63e6be';
+      c.font = 'bold 52px monospace';
+      c.fillText(dash, 128, 80, 232);
+      // a chart that only ever goes up and to the right
+      c.strokeStyle = '#63e6be';
+      c.lineWidth = 4;
+      c.beginPath();
+      [136, 131, 133, 126, 128, 119, 121, 112].forEach((y, i) =>
+        i ? c.lineTo(24 + i * 30, y) : c.moveTo(24, y),
+      );
+      c.stroke();
     } else {
       c.fillStyle = full ? '#ff8fab' : '#e9ecef';
       c.font = 'bold 44px monospace';
