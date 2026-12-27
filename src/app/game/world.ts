@@ -143,7 +143,7 @@ const MAX_PITCH = 1.25;
 const H_FOV = 100;
 
 /** below this many frames a second for a few seconds, the graphics give something up */
-const SLOW_FPS = 42;
+const SLOW_FPS = 50;
 /** how much the floor mirrors, per venue: barely in the garage, like glass in the tower */
 const FLOOR_POLISH = [0.3, 0.2, 0.55, 0.8, 1];
 

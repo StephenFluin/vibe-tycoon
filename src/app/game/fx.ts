@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
@@ -351,10 +350,10 @@ const BLUR_FRAG = /* glsl */ `
     float speed = length( velocity );
     velocity *= min( speed, 0.035 ) / max( speed, 0.00001 );
     vec3 sum = vec3( 0.0 );
-    for ( int i = 0; i < 9; i ++ ) {
-      sum += texture2D( tColor, vUv - velocity * ( float( i ) / 8.0 - 0.5 ) ).rgb;
+    for ( int i = 0; i < 6; i ++ ) {
+      sum += texture2D( tColor, vUv - velocity * ( float( i ) / 5.0 - 0.5 ) ).rgb;
     }
-    gl_FragColor = vec4( sum / 9.0, 1.0 );
+    gl_FragColor = vec4( sum / 6.0, 1.0 );
   }`;
 
 /** Sun rays: march from each pixel toward the sun, counting how much open sky is on the way. */
@@ -363,7 +362,7 @@ const RAYS_FRAG = /* glsl */ `
   uniform vec2 uSun;
   uniform float uAspect;
   varying vec2 vUv;
-  const int STEPS = 28;
+  const int STEPS = 18;
   void main() {
     vec2 stride = ( uSun - vUv ) / float( STEPS ) * 0.92;
     // start each ray at a slightly different point so the steps do not show as rings
@@ -375,7 +374,7 @@ const RAYS_FRAG = /* glsl */ `
       float sky = step( 0.99999, texture2D( tDepth, p ).x );
       float near = length( ( p - uSun ) * vec2( uAspect, 1.0 ) );
       light += sky * smoothstep( 0.42, 0.0, near ) * weight;
-      weight *= 0.965;
+      weight *= 0.95;
       p += stride;
     }
     gl_FragColor = vec4( vec3( light / float( STEPS ) ), 1.0 );
@@ -448,7 +447,6 @@ const MIRROR_FRAG = /* glsl */ `
   uniform sampler2D tDiffuse;
   uniform sampler2D tNoise;
   uniform float uPolish;
-  uniform vec3 color;
   varying vec4 vMirror;
   varying vec3 vWorld;
   void main() {
@@ -516,6 +514,127 @@ export interface FxLight {
 }
 
 /**
+ * The floor of the room as a mirror: the scene drawn again from under the floor, small, into
+ * its own texture, which a see-through sheet just above the floor then shows. The same sums as
+ * three's Reflector, but drawn when asked instead of in the middle of the main picture.
+ */
+class FloorMirror {
+  readonly mesh: THREE.Mesh;
+  private target = new THREE.WebGLRenderTarget(4, 4, { colorSpace: THREE.SRGBColorSpace });
+  private eye = new THREE.PerspectiveCamera();
+  private textureMatrix = new THREE.Matrix4();
+  private at = new THREE.Vector3();
+  private up = new THREE.Vector3(0, 1, 0);
+  private plane = new THREE.Plane();
+  private clip = new THREE.Vector4();
+  private q = new THREE.Vector4();
+  private v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  private rot = new THREE.Matrix4();
+  private clear = new THREE.Color();
+
+  constructor(polish: { value: number }) {
+    this.mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(ROOM.x * 2, ROOM.zFront - ROOM.zBack),
+      new THREE.ShaderMaterial({
+        name: 'VibeMirror',
+        uniforms: {
+          tDiffuse: { value: this.target.texture },
+          textureMatrix: { value: this.textureMatrix },
+          tNoise: { value: noise().detail },
+          uPolish: polish,
+        },
+        vertexShader: MIRROR_VERT,
+        fragmentShader: MIRROR_FRAG,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.position.set(0, 0.008, (ROOM.zFront + ROOM.zBack) / 2);
+    this.mesh.renderOrder = -1;
+    this.mesh.updateMatrixWorld();
+  }
+
+  /** Half the canvas each way, and never wider than 960: the floor blurs it anyway. */
+  resize(w: number, h: number) {
+    const scale = Math.min(0.5, 960 / w);
+    this.target.setSize(Math.max(1, Math.ceil(w * scale)), Math.max(1, Math.ceil(h * scale)));
+  }
+
+  render(
+    r: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    sky: THREE.Color,
+  ) {
+    const [view, look, target, camAt] = this.v;
+    this.at.setFromMatrixPosition(this.mesh.matrixWorld);
+    camera.updateMatrixWorld();
+    camAt.setFromMatrixPosition(camera.matrixWorld);
+    view.subVectors(this.at, camAt);
+    // under the floor looking up there is nothing to mirror
+    if (view.dot(this.up) > 0) return;
+    view.reflect(this.up).negate().add(this.at);
+    this.rot.extractRotation(camera.matrixWorld);
+    look.set(0, 0, -1).applyMatrix4(this.rot).add(camAt);
+    target.subVectors(this.at, look).reflect(this.up).negate().add(this.at);
+    const eye = this.eye;
+    eye.position.copy(view);
+    eye.up.set(0, 1, 0).applyMatrix4(this.rot).reflect(this.up);
+    eye.lookAt(target);
+    eye.far = camera.far;
+    eye.updateMatrixWorld();
+    eye.projectionMatrix.copy(camera.projectionMatrix);
+    this.textureMatrix
+      .set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+      .multiply(eye.projectionMatrix)
+      .multiply(eye.matrixWorldInverse)
+      .multiply(this.mesh.matrixWorld);
+    // tilt the near plane onto the floor, so nothing below it gets into the picture
+    this.plane.setFromNormalAndCoplanarPoint(this.up, this.at).applyMatrix4(eye.matrixWorldInverse);
+    const clip = this.clip.set(
+      this.plane.normal.x,
+      this.plane.normal.y,
+      this.plane.normal.z,
+      this.plane.constant,
+    );
+    const p = eye.projectionMatrix.elements;
+    this.q.set(
+      (Math.sign(clip.x) + p[8]) / p[0],
+      (Math.sign(clip.y) + p[9]) / p[5],
+      -1,
+      (1 + p[10]) / p[14],
+    );
+    clip.multiplyScalar(2 / clip.dot(this.q));
+    p[2] = clip.x;
+    p[6] = clip.y;
+    p[10] = clip.z + 1 - 0.003;
+    p[14] = clip.w;
+
+    this.mesh.visible = false;
+    const before = r.getRenderTarget();
+    const shadows = r.shadowMap.autoUpdate;
+    // the shadows were worked out for the main view; they do not need doing twice
+    r.shadowMap.autoUpdate = false;
+    r.getClearColor(this.clear);
+    r.setRenderTarget(this.target);
+    r.setClearColor(sky, 1);
+    r.clear();
+    r.render(scene, eye);
+    r.setClearColor(this.clear);
+    r.shadowMap.autoUpdate = shadows;
+    r.setRenderTarget(before);
+    this.mesh.visible = true;
+  }
+
+  dispose() {
+    this.target.dispose();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
+}
+
+/**
  * Owns everything the settings switch on that is not a material: the sky dome and the light it
  * bakes for the room, the floor mirror, the dust, and the chain of screen passes. With nothing
  * that needs a screen pass switched on, `post` is false and the world renders exactly as before.
@@ -567,7 +686,7 @@ export class Fx {
   private envDirty = true;
   private hemiBase = 1;
 
-  private mirror: Reflector | null = null;
+  private mirror: FloorMirror | null = null;
   private polish = { value: 0.6 };
   private daylight = true;
   private dust: THREE.Points;
@@ -663,11 +782,14 @@ export class Fx {
       }
     }
 
-    if (g.reflections && !this.mirror) this.buildMirror();
+    if (g.reflections && !this.mirror) {
+      this.mirror = new FloorMirror(this.polish);
+      this.mirror.resize(this.w, this.h);
+      this.scene.add(this.mirror.mesh);
+    }
     if (!g.reflections && this.mirror) {
-      this.scene.remove(this.mirror);
+      this.scene.remove(this.mirror.mesh);
       this.mirror.dispose();
-      this.mirror.geometry.dispose();
       this.mirror = null;
     }
     if (!this.post) this.dropTargets();
@@ -699,18 +821,25 @@ export class Fx {
       this.sceneTarget.setSize(this.w, this.h);
       this.ping!.setSize(this.w, this.h);
       this.pong!.setSize(this.w, this.h);
-      this.rays!.setSize(Math.ceil(this.w / 2), Math.ceil(this.h / 2));
-      this.gtao?.setSize(this.w, this.h);
+      this.rays!.setSize(Math.ceil(this.w / 4), Math.ceil(this.h / 4));
+      this.gtao?.setSize(Math.ceil(this.w / 2), Math.ceil(this.h / 2));
     }
-    if (this.mirror) {
-      this.mirror.getRenderTarget().setSize(Math.ceil(this.w / 2), Math.ceil(this.h / 2));
-    }
+    this.mirror?.resize(this.w, this.h);
     this.hasPrev = false;
   }
 
-  /** Per frame, before rendering: the dust drifts, the sky re-bakes if its colour has moved on. */
+  /**
+   * Per frame, before the world is drawn: the dust drifts, the sky re-bakes if its colour has
+   * moved on, and the floor mirror takes its picture. The mirror goes first on purpose: stopping
+   * half way through the main picture to draw another one is what a phone's GPU is worst at.
+   */
   update(dt: number, t: number, sky: THREE.Color) {
     this.dustUniforms.uTime.value = t;
+    this.updateSky(dt, sky);
+    this.mirror?.render(this.renderer, this.scene, this.camera, sky);
+  }
+
+  private updateSky(dt: number, sky: THREE.Color) {
     if (!this.gfx.sky) return;
     (this.skyMat.uniforms['uSky'].value as THREE.Color).copy(sky);
     this.dome.position.copy(this.camera.position);
@@ -799,9 +928,12 @@ export class Fx {
         .multiplyScalar(0.5 * rays);
       this.draw(this.addMat, scene);
     }
+    // nothing reads the depth again, so a multisampled target need not resolve it a second time
+    scene.resolveDepthBuffer = false;
     r.setRenderTarget(scene);
     r.clearDepth();
     r.render(hands, handsCamera);
+    scene.resolveDepthBuffer = true;
 
     this.finalMat.uniforms['tColor'].value = scene.texture;
     this.finalMat.uniforms['uGrade'].value = g.grade ? 1 : 0;
@@ -840,20 +972,30 @@ export class Fx {
     this.h = Math.max(1, size.y);
     const depth = new THREE.DepthTexture(this.w, this.h);
     depth.type = THREE.UnsignedIntType;
-    // the same four samples the canvas itself was antialiased with
+    // Eight-bit sRGB targets: half the memory of floating point, and nothing here is brighter than
+    // white for long. The four samples match the canvas's own antialiasing, but a dense screen
+    // (two device pixels per CSS pixel) already hides the stair-steps and has four times the
+    // pixels to resolve, so it goes without.
+    const dense = this.renderer.getPixelRatio() >= 1.75;
+    const srgb = { colorSpace: THREE.SRGBColorSpace };
     this.sceneTarget = new THREE.WebGLRenderTarget(this.w, this.h, {
-      type: THREE.HalfFloatType,
-      samples: 4,
+      ...srgb,
+      samples: dense ? 0 : 4,
       depthTexture: depth,
     });
-    const flat = { type: THREE.HalfFloatType, depthBuffer: false };
+    const flat = { ...srgb, depthBuffer: false };
     this.ping = new THREE.WebGLRenderTarget(this.w, this.h, flat);
     this.pong = new THREE.WebGLRenderTarget(this.w, this.h, flat);
-    this.rays = new THREE.WebGLRenderTarget(Math.ceil(this.w / 2), Math.ceil(this.h / 2), flat);
+    // the rays are a soft glow: a quarter of the size each way is plenty
+    this.rays = new THREE.WebGLRenderTarget(Math.ceil(this.w / 4), Math.ceil(this.h / 4), {
+      depthBuffer: false,
+    });
     if (this.gfx.ao) {
-      this.gtao = new GTAOPass(this.scene, this.camera, this.w, this.h, { depthTexture: depth });
+      // shade is blurry by nature: worked out at half size, a quarter of the pixels
+      const [aw, ah] = [Math.ceil(this.w / 2), Math.ceil(this.h / 2)];
+      this.gtao = new GTAOPass(this.scene, this.camera, aw, ah, { depthTexture: depth });
       this.gtao.blendIntensity = 0.9;
-      this.gtao.updateGtaoMaterial({ radius: 0.7, thickness: 1.2, scale: 1.1, samples: 12 });
+      this.gtao.updateGtaoMaterial({ radius: 0.7, thickness: 1.2, scale: 1.1, samples: 8 });
       this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6 });
     }
   }
@@ -871,36 +1013,6 @@ export class Fx {
     this.env?.dispose();
     this.env = null;
     this.bakedSky.setRGB(-1, -1, -1);
-  }
-
-  /** The floor of the room, mirrored: the whole scene drawn a second time at half size. */
-  private buildMirror() {
-    const depth = ROOM.zFront - ROOM.zBack;
-    this.mirror = new Reflector(new THREE.PlaneGeometry(ROOM.x * 2, depth), {
-      textureWidth: Math.ceil(this.w / 2),
-      textureHeight: Math.ceil(this.h / 2),
-      clipBias: 0.003,
-      multisample: 0,
-      shader: {
-        name: 'VibeMirror',
-        uniforms: {
-          color: { value: null },
-          tDiffuse: { value: null },
-          textureMatrix: { value: null },
-          tNoise: { value: noise().detail },
-          uPolish: this.polish,
-        },
-        vertexShader: MIRROR_VERT,
-        fragmentShader: MIRROR_FRAG,
-      },
-    });
-    const m = this.mirror.material as THREE.ShaderMaterial;
-    m.transparent = true;
-    m.depthWrite = false;
-    this.mirror.rotation.x = -Math.PI / 2;
-    this.mirror.position.set(0, 0.008, (ROOM.zFront + ROOM.zBack) / 2);
-    this.mirror.renderOrder = -1;
-    this.scene.add(this.mirror);
   }
 }
 
