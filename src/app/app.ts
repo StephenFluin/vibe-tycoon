@@ -31,6 +31,7 @@ import { Game, GameEvent, MAX_AWAY_SECONDS, SAVE_KEY, TROPHY_VALUE_BONUS } from 
 import { Sfx } from './game/sfx';
 import { PadMenu } from './game/gamepad';
 import { BIND_LABELS, Binds, DEFAULT_BINDS } from './game/controls';
+import { GFX_OPTIONS, Gfx, GfxId, gfxDefaults, gfxOff } from './game/fx';
 import { World } from './game/world';
 import { platform } from './platform';
 import { VERSION } from './version';
@@ -813,6 +814,18 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 Steady camera <small>no head bob, shake or speed zoom</small>
               </button>
             </div>
+            <h3>
+              Graphics <small>each one costs a little speed</small>
+              <button class="link" (click)="allGfx(true)">all on</button>
+              <button class="link" (click)="allGfx(false)">all off</button>
+            </h3>
+            <div class="seg small gfx">
+              @for (o of gfxOptions; track o.id) {
+                <button [class.on]="gfx()[o.id]" (click)="toggleGfx(o.id)">
+                  {{ o.name }} <small>{{ o.hint }}</small>
+                </button>
+              }
+            </div>
             @if (padName(); as name) {
               <h3>
                 Controller <small>{{ name }}</small>
@@ -1003,6 +1016,9 @@ export class App implements OnDestroy {
   protected readonly padName = signal('');
   /** no head bob, caffeine shake or speed-stretched lens, for anyone first-person games make queasy */
   protected readonly calm = signal(false);
+  /** the rendering extras, one switch each; phones start with the expensive ones off */
+  protected readonly gfx = signal<Gfx>(gfxDefaults(platform.mobile));
+  protected readonly gfxOptions = GFX_OPTIONS;
   /** moving day leaves every bot behind, so the button asks twice */
   protected readonly confirmMove = signal(false);
   /** phone and tablet apps have no keyboard to explain and no window to close */
@@ -1692,6 +1708,9 @@ export class App implements OnDestroy {
 
   // ---------------------------------------------------------------- settings
 
+  /** the graphics last handed to the world: rebuilding its materials is not free */
+  private gfxApplied: Gfx | null = null;
+
   private loadSettings() {
     try {
       const d = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
@@ -1705,6 +1724,11 @@ export class App implements OnDestroy {
         this.lookSpeed.set(Math.min(250, Math.max(25, d.lookSpeed)));
       if (typeof d.invertY === 'boolean') this.invertY.set(d.invertY);
       if (typeof d.calm === 'boolean') this.calm.set(d.calm);
+      if (d.gfx && typeof d.gfx === 'object') {
+        const g = { ...this.gfx() };
+        for (const o of GFX_OPTIONS) if (typeof d.gfx[o.id] === 'boolean') g[o.id] = d.gfx[o.id];
+        this.gfx.set(g);
+      }
       if (d.binds && typeof d.binds === 'object') this.binds.set({ ...DEFAULT_BINDS, ...d.binds });
     } catch {}
     this.applySettings();
@@ -1720,6 +1744,7 @@ export class App implements OnDestroy {
       this.world.input.sensitivity = this.lookSpeed() / 100;
       this.world.input.invertY = this.invertY();
       this.world.calm = this.calm();
+      if (this.gfxApplied !== this.gfx()) this.world.setGraphics((this.gfxApplied = this.gfx()));
     }
     try {
       localStorage.setItem(
@@ -1734,6 +1759,7 @@ export class App implements OnDestroy {
           lookSpeed: this.lookSpeed(),
           invertY: this.invertY(),
           calm: this.calm(),
+          gfx: this.gfx(),
           binds: this.binds(),
         }),
       );
@@ -1746,6 +1772,16 @@ export class App implements OnDestroy {
     (which === 'sfx' ? this.sfxMuted : this.musicMuted).set(false);
     this.applySettings();
     if (which === 'sfx') this.sfx.clack();
+  }
+
+  protected toggleGfx(id: GfxId) {
+    this.gfx.update((g) => ({ ...g, [id]: !g[id] }));
+    this.applySettings();
+  }
+
+  protected allGfx(on: boolean) {
+    this.gfx.set(on ? gfxDefaults(false) : gfxOff());
+    this.applySettings();
   }
 
   protected setLookSpeed(e: Event) {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { solid } from './collision';
+import { sssFx } from './fx';
 import { ball, box, cone, cyl, eye, glow, label, Label, mat, torus } from './helpers';
 
 export interface Prop {
@@ -809,7 +810,7 @@ export function roombaCat(): Prop {
   g.add(cyl(0.6, 0.6, 0.16, mat(0x343a55), 0, 0.1, 0, 14));
   g.add(ball(0.05, glow(0x69db7c, 2), 0, 0.2, 0.45, 0));
   const cat = new THREE.Group();
-  const fur = mat(0xffa94d);
+  const fur = sssFx(mat(0xffa94d), 0xff8a3c);
   const body = ball(0.3, fur, 0, 0.42, -0.05, 1);
   body.scale.set(1, 0.85, 1.25);
   cat.add(body, ball(0.22, fur, 0, 0.72, 0.25, 1));

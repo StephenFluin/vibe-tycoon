@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Fx, Gfx, sssFx, SUN_AT, surfaceFx } from './fx';
 import {
   ACHIEVEMENTS,
   BASE_WALK_SPEED,
@@ -149,6 +150,7 @@ function wrapAngle(a: number) {
  */
 export class World {
   private renderer: THREE.WebGLRenderer;
+  private fx: Fx;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(68, 1, 0.1, 600);
   private raycaster = new THREE.Raycaster();
@@ -325,7 +327,7 @@ export class World {
     // the world outside the office: ground, a city, and somewhere for shipped apps to pile up
     this.ground = new THREE.Mesh(
       new THREE.PlaneGeometry(1200, 1200),
-      new THREE.MeshStandardMaterial({ color: 0x7bc96f, roughness: 1 }),
+      surfaceFx(new THREE.MeshStandardMaterial({ color: 0x7bc96f, roughness: 1 }), 260),
     );
     this.ground.rotation.x = -Math.PI / 2;
     this.dockSlab = new THREE.Group();
@@ -379,7 +381,10 @@ export class World {
 
     this.yoga = new THREE.Mesh(
       new THREE.IcosahedronGeometry(YOGA_R, 2),
-      new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.6, flatShading: true }),
+      sssFx(
+        new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.6, flatShading: true }),
+        0xff7aa8,
+      ),
     );
     this.yoga.castShadow = true;
     this.yoga.position.set(13.5, YOGA_R, 2.5);
@@ -420,6 +425,10 @@ export class World {
     this.bodyScene.add(fill, this.rig.root);
     this.bodyCam.position.set(0, 1.9, 7.4);
     this.bodyCam.lookAt(0, 1.45, 0);
+    this.fx = new Fx(this.renderer, this.scene, this.camera, this.hemi, [
+      this.hands.scene,
+      this.bodyScene,
+    ]);
 
     this.lab.setTier(game.tier);
     this.labShown = game.labUnlocked;
@@ -496,7 +505,7 @@ export class World {
       new THREE.IcosahedronGeometry(9, 2),
       new THREE.MeshBasicMaterial({ color: 0xffe066 }),
     );
-    sun.position.set(-46, 34, -90);
+    sun.position.copy(SUN_AT);
     this.scene.add(sun);
     this.dyson = new THREE.Mesh(
       new THREE.IcosahedronGeometry(12.5, 1),
@@ -654,6 +663,7 @@ export class World {
     this.sun.castShadow = v.light.shadows;
     this.sun.target.position.set(0, 0, -2);
     this.sun.target.updateMatrixWorld();
+    this.fx.setLight({ sunColor: this.sun.color, ground: v.outside }, v.light.hemi);
     this.ground.position.y = -v.elevation - 0.3;
     (this.ground.material as THREE.MeshStandardMaterial).color.setHex(v.outside);
     this.city.position.y = -v.elevation - 0.3;
@@ -879,6 +889,7 @@ export class World {
   /** frames per second and what each one costs the GPU, refreshed once a second (shown in Settings) */
   readonly perf = { fps: 0, calls: 0, triangles: 0 };
   private perfFrames = 0;
+  private frameDt = 0.016;
   private perfSince = 0;
 
   start() {
@@ -906,6 +917,7 @@ export class World {
       }
       // one bad frame must never take the whole game down with it
       try {
+        this.frameDt = dt;
         this.update(dt);
         this.render();
       } catch (err) {
@@ -916,6 +928,13 @@ export class World {
       }
     };
     this.raf = requestAnimationFrame(frame);
+  }
+
+  /** The graphics switches from Settings (see fx.ts for what each one does and costs). */
+  setGraphics(g: Gfx) {
+    const scenes = [this.scene, this.hands.scene, this.bodyScene];
+    if (this.parade) scenes.push(this.parade.scene);
+    this.fx.set(g, scenes);
   }
 
   private render() {
@@ -933,12 +952,20 @@ export class World {
       r.render(this.parade.scene, this.parade.camera);
       return;
     }
-    r.setClearColor(this.sky);
-    r.clear();
-    r.render(this.scene, this.camera);
-    // hands go on top of everything, so they get a fresh depth buffer
-    r.clearDepth();
-    r.render(this.hands.scene, this.hands.camera);
+    this.fx.update(this.frameDt, this.t, this.sky);
+    if (this.fx.post) {
+      // off-screen first, then through the screen passes (which draw the hands themselves)
+      this.fx.render(this.hands.scene, this.hands.camera, this.sky, this.frameDt);
+      r.setRenderTarget(null);
+      r.setViewport(0, 0, w, h);
+    } else {
+      r.setClearColor(this.sky);
+      r.clear();
+      r.render(this.scene, this.camera);
+      // hands go on top of everything, so they get a fresh depth buffer
+      r.clearDepth();
+      r.render(this.hands.scene, this.hands.camera);
+    }
 
     const b = this.bodyRect;
     if (b) {
@@ -976,6 +1003,7 @@ export class World {
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
     this.controls.dispose();
+    this.fx.dispose();
     this.renderer.dispose();
   }
 
@@ -984,6 +1012,7 @@ export class World {
     const w = el.clientWidth || 1;
     const h = el.clientHeight || 1;
     this.renderer.setSize(w, h, false);
+    this.fx?.resize();
     this.camera.aspect = w / h;
     // tall screens get a wider lens so you can still see what is next to you
     // keep the same horizontal field of view whatever shape the window is (roomy, like an FPS)

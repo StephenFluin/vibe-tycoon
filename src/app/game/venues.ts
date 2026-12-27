@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { footprints, Footprint, solid } from './collision';
 import { BULB_SPOT } from './content';
+import { lightShaft, sssFx, surfaceFx } from './fx';
 import { ball, box, cone, cyl, glow, label, mat, torus } from './helpers';
 
 /** Inside faces of the room every venue shares (stations never move; the building around them does). */
@@ -76,7 +77,7 @@ function speckle(c: CanvasRenderingContext2D, s: number, n: number, colors: stri
 }
 
 function surface(tex: THREE.Texture, extra: THREE.MeshStandardMaterialParameters = {}) {
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, ...extra });
+  return surfaceFx(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, ...extra }));
 }
 
 function quiet<T extends THREE.Object3D>(o: T): T {
@@ -211,6 +212,7 @@ function lamp(
 ) {
   const l = new THREE.PointLight(color, intensity, distance, 1.6);
   l.position.set(x, y, z);
+  lightShaft(l, y);
   g.add(l);
   return l;
 }
@@ -223,7 +225,7 @@ function plant(x: number, z: number, scale = 1, droopy = false) {
     const leaf = cone(
       0.2,
       1.3,
-      mat(droopy ? 0x8a9a5b : 0x2f9e44),
+      sssFx(mat(droopy ? 0x8a9a5b : 0x2f9e44), 0xc8f25a),
       Math.sin(i * 1.1) * 0.25,
       1.1,
       Math.cos(i * 1.1) * 0.25,

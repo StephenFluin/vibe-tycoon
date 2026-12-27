@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sssFx } from './fx';
 import { Track } from './content';
 import { ball, box, cone, cyl, damp, glow, mat, torus } from './helpers';
 
@@ -115,7 +116,7 @@ export class PlayerRig {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * 0.62, 1.6, 0);
       shoulder.add(box(0.26, 0.72, 0.28, mat(HOODIE), 0, -0.34, 0));
-      const hand = ball(0.17, mat(SKIN), 0, -0.78, 0, 1);
+      const hand = ball(0.17, sssFx(mat(SKIN)), 0, -0.78, 0, 1);
       shoulder.add(hand);
       this.handMeshes.push(hand);
       // 3: extra fingers fanned around the hand
@@ -168,7 +169,7 @@ export class PlayerRig {
   private buildHead() {
     const h = this.head;
     h.position.set(0, 2.06, 0);
-    h.add(box(0.76, 0.68, 0.68, mat(SKIN)));
+    h.add(box(0.76, 0.68, 0.68, sssFx(mat(SKIN))));
     const hair = new THREE.Group();
     hair.add(box(0.8, 0.22, 0.72, mat(0x5c3d2e), 0, 0.38, 0));
     hair.add(box(0.8, 0.3, 0.2, mat(0x5c3d2e), 0, 0.22, -0.3));
@@ -258,7 +259,7 @@ export class PlayerRig {
             ? glow(0x4dd8ff, 0.8)
             : f >= 1
               ? glow(0xffa94d, 0.5)
-              : mat(SKIN);
+              : sssFx(mat(SKIN));
     const handScale = f >= 6 ? 1.7 : f >= 2 ? 1.25 : 1;
     for (const m of this.handMeshes) {
       m.material = handMat;

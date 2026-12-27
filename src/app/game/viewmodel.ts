@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sssFx } from './fx';
 import { ball, box, damp, glow, mat } from './helpers';
 import { Pose } from './player';
 
@@ -51,20 +52,20 @@ export class Viewmodel {
     const arm = box(0.14, 0.14, 0.5, sleeve, 0, 0, 0.3);
     const cuff = box(0.17, 0.17, 0.06, mat(spare ? 0x4dd8ff : 0x6a4be0), 0, 0, 0.06);
     root.add(arm, cuff);
-    const palm = box(0.17, 0.07, 0.17, mat(SKIN), 0, 0, -0.06);
+    const palm = box(0.17, 0.07, 0.17, sssFx(mat(SKIN)), 0, 0, -0.06);
     root.add(palm);
     const fingers: THREE.Mesh[] = [];
     const extraFingers: THREE.Mesh[] = [];
     for (let i = 0; i < 6; i++) {
       // four normal fingers in the middle, one bonus finger on each end
       const extra = i === 0 || i === 5;
-      const f = box(0.032, 0.04, 0.13, mat(SKIN), (i - 2.5) * 0.043, 0, -0.145);
+      const f = box(0.032, 0.04, 0.13, sssFx(mat(SKIN)), (i - 2.5) * 0.043, 0, -0.145);
       // pivot at the knuckle so the finger curls instead of spinning
       f.geometry.translate(0, 0, -0.065);
       root.add(f);
       (extra ? extraFingers : fingers).push(f);
     }
-    const thumb = box(0.04, 0.04, 0.1, mat(SKIN), -side * 0.11, -0.01, -0.1);
+    const thumb = box(0.04, 0.04, 0.1, sssFx(mat(SKIN)), -side * 0.11, -0.01, -0.1);
     thumb.rotation.y = side * 0.6;
     root.add(thumb);
     const knuckles = [0, 1, 2, 3].map((i) => {
@@ -91,8 +92,8 @@ export class Viewmodel {
   setFingers(level: number) {
     if (level === this.level) return;
     this.level = level;
-    const fingerMat = level >= 2 ? mat(CHROME.color, CHROME) : mat(SKIN);
-    const tipMat = level >= 5 ? glow(0xe599f7, 1.5) : level >= 2 ? glow(0x4dd8ff, 1.2) : mat(SKIN);
+    const fingerMat = level >= 2 ? mat(CHROME.color, CHROME) : sssFx(mat(SKIN));
+    const tipMat = level >= 5 ? glow(0xe599f7, 1.5) : level >= 2 ? glow(0x4dd8ff, 1.2) : sssFx(mat(SKIN));
     for (const h of [...this.hands, ...this.spareArms]) {
       const spare = this.spareArms.includes(h);
       h.root.visible = !spare || level >= 4;
@@ -100,7 +101,7 @@ export class Viewmodel {
       for (const k of h.knuckles) k.visible = level >= 1 && !pureLight;
       for (const f of [...h.fingers, ...h.extraFingers])
         f.material = spare || level >= 2 ? tipMat : fingerMat;
-      h.palm.material = spare || level >= 2 ? mat(CHROME.color, CHROME) : mat(SKIN);
+      h.palm.material = spare || level >= 2 ? mat(CHROME.color, CHROME) : sssFx(mat(SKIN));
       h.palm.visible = h.thumb.visible = !pureLight;
       for (const f of h.fingers) f.visible = !pureLight;
       for (const f of h.extraFingers) f.visible = level >= 3 && !pureLight;

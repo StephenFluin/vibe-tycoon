@@ -1453,6 +1453,16 @@ small {
   font-size: 11px;
   font-weight: 700;
 }
+/* twelve graphics switches: three to a row, two on a narrow screen */
+.seg.gfx button {
+  flex: 1 1 30%;
+  text-align: left;
+}
+@media (max-width: 560px) {
+  .seg.gfx button {
+    flex-basis: 45%;
+  }
+}
 
 /* ------------------------------------------------------------ TRAIN: judging the model */
 

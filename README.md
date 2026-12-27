@@ -35,21 +35,22 @@ containers of 1M and monoliths of 1B. Progress saves to `localStorage` automatic
 
 ## Code map
 
-| Path                                     | What it is                                                                               |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `src/app/game/content.ts`                | All tunable data: bots, laptops, venues, upgrades, models, implants, achievements, jokes |
-| `src/app/game/game.ts`                   | The economy, with no rendering in it                                                     |
-| `src/app/game/world.ts`                  | The three.js scene, the player and the frame loop                                        |
-| `src/app/game/controls.ts`               | All input: keyboard, mouse-look, and the touch stick, look and tap                       |
-| `src/app/game/collision.ts`, `nav.ts`    | What is solid (`solid(thing)` where it is built), and auto-walk's way round it           |
-| `src/app/game/venues.ts`                 | The five HQ buildings and the city outside                                               |
-| `src/app/game/piles.ts`                  | Physical piles of work at stations, and the app mountain                                 |
-| `src/app/game/viewmodel.ts`, `laptop.ts` | Your hands and the laptop you carry                                                      |
-| `src/app/game/player.ts`, `props.ts`     | The body-cam rig (and its implants), stations, bots, clutter                             |
-| `src/app/app.ts`                         | The HUD and shop                                                                         |
-| `src/app/platform/`                      | The only code that knows which shell it runs in: one file each for web, Electron…        |
-| `platforms/`                             | The shells themselves: Tauri (desktop), Android, iOS, and Electron as a fallback         |
-| `tools/balance.ts`                       | Headless playthroughs for tuning the pacing                                              |
+| Path                                     | What it is                                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `src/app/game/content.ts`                | All tunable data: bots, laptops, venues, upgrades, models, implants, achievements, jokes  |
+| `src/app/game/game.ts`                   | The economy, with no rendering in it                                                      |
+| `src/app/game/world.ts`                  | The three.js scene, the player and the frame loop                                         |
+| `src/app/game/controls.ts`               | All input: keyboard, mouse-look, and the touch stick, look and tap                        |
+| `src/app/game/collision.ts`, `nav.ts`    | What is solid (`solid(thing)` where it is built), and auto-walk's way round it            |
+| `src/app/game/venues.ts`                 | The five HQ buildings and the city outside                                                |
+| `src/app/game/fx.ts`                     | The graphics switches in Settings: noise and normal maps, sky, reflections, screen passes |
+| `src/app/game/piles.ts`                  | Physical piles of work at stations, and the app mountain                                  |
+| `src/app/game/viewmodel.ts`, `laptop.ts` | Your hands and the laptop you carry                                                       |
+| `src/app/game/player.ts`, `props.ts`     | The body-cam rig (and its implants), stations, bots, clutter                              |
+| `src/app/app.ts`                         | The HUD and shop                                                                          |
+| `src/app/platform/`                      | The only code that knows which shell it runs in: one file each for web, Electron…         |
+| `platforms/`                             | The shells themselves: Tauri (desktop), Android, iOS, and Electron as a fallback          |
+| `tools/balance.ts`                       | Headless playthroughs for tuning the pacing                                               |
 
 ## Balancing
 
