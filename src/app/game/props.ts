@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { solid } from './collision';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sssFx } from './fx';
+import { fuse } from './fuse';
 import { ball, box, cone, cyl, eye, glow, label, Label, mat, torus } from './helpers';
 
 export interface Prop {
@@ -472,6 +474,7 @@ export function coderBot(p: BotPalette = BOT_PALETTES[2]): Prop {
   tiny.rotation.x = 0.25;
   tiny.rotateY(Math.PI);
   g.add(tiny);
+  fuse(g, [body, ...arms]);
   const seed = Math.random() * 10;
   return {
     group: g,
@@ -505,6 +508,7 @@ export function testerBot(p: BotPalette = BOT_PALETTES[2]): Prop {
   glass.position.set(0.48, 0.5, 0.2);
   body.add(glass);
   g.add(body);
+  fuse(g, [body, glass]);
   const seed = Math.random() * 10;
   return {
     group: g,
@@ -532,6 +536,7 @@ export function droneBot(p: BotPalette = BOT_PALETTES[2]): Prop {
   }
   const pkg = box(0.24, 0.2, 0.24, mat(WOOD), 0, -0.42, 0);
   g.add(pkg, cyl(0.01, 0.01, 0.2, mat(DARK), 0, -0.25, 0, 4));
+  fuse(g, [...props, pkg]);
   return {
     group: g,
     update(dt, t, activity) {
@@ -735,12 +740,16 @@ export function cloud(): THREE.Group {
   const g = new THREE.Group();
   // unlit: a cloud is lit by the sky, not by whatever bulbs happen to be on inside the office
   const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true });
+  const puffs: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 4; i++) {
-    const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(1.6 + Math.random() * 1.2, 1), m);
-    puff.position.set(i * 1.9 - 3, Math.random() * 0.8, Math.random() * 1.5);
-    puff.scale.y = 0.6;
-    g.add(puff);
+    const puff = new THREE.IcosahedronGeometry(1.6 + Math.random() * 1.2, 1);
+    puff.scale(1, 0.6, 1);
+    puff.translate(i * 1.9 - 3, Math.random() * 0.8, Math.random() * 1.5);
+    puffs.push(puff);
   }
+  // four puffs, one mesh: there are eighteen clouds up there
+  g.add(new THREE.Mesh(mergeGeometries(puffs), m));
+  for (const p of puffs) p.dispose();
   g.userData['mat'] = m;
   return g;
 }

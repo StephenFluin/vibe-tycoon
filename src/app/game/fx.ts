@@ -663,6 +663,10 @@ export class Fx {
   private worldToClip = new THREE.Matrix4();
   private prevWorldToClip = new THREE.Matrix4();
   private hasPrev = false;
+  private sunView = new THREE.Vector3();
+  private sunScreen = new THREE.Vector3();
+  /** which screen passes the current off-screen targets were built for */
+  private targetsFor = '';
 
   private skyMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -793,7 +797,7 @@ export class Fx {
       this.mirror = null;
     }
     if (!this.post) this.dropTargets();
-    else if (!this.sceneTarget || g.ao !== !!this.gtao) this.buildTargets();
+    else if (this.targetsFor !== this.targetsKey()) this.buildTargets();
     this.hasPrev = false;
   }
 
@@ -813,15 +817,17 @@ export class Fx {
 
   /** The canvas changed size: so do the off-screen targets. */
   resize() {
+    // a different pixel ratio changes whether the targets antialias: build them afresh
+    if (this.sceneTarget && this.targetsFor !== this.targetsKey()) this.buildTargets();
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.w = Math.max(1, size.x);
     this.h = Math.max(1, size.y);
     this.dustUniforms.uScale.value = this.h;
     if (this.sceneTarget) {
       this.sceneTarget.setSize(this.w, this.h);
-      this.ping!.setSize(this.w, this.h);
-      this.pong!.setSize(this.w, this.h);
-      this.rays!.setSize(Math.ceil(this.w / 4), Math.ceil(this.h / 4));
+      this.ping?.setSize(this.w, this.h);
+      this.pong?.setSize(this.w, this.h);
+      this.rays?.setSize(Math.ceil(this.w / 4), Math.ceil(this.h / 4));
       this.gtao?.setSize(Math.ceil(this.w / 2), Math.ceil(this.h / 2));
     }
     this.mirror?.resize(this.w, this.h);
@@ -903,8 +909,8 @@ export class Fx {
     }
     let rays = 0;
     if (g.volumetric) {
-      const sun = SUN_AT.clone().project(this.camera);
-      const ahead = SUN_AT.clone().applyMatrix4(this.camera.matrixWorldInverse).z < 0;
+      const ahead = this.sunView.copy(SUN_AT).applyMatrix4(this.camera.matrixWorldInverse).z < 0;
+      const sun = this.sunScreen.copy(SUN_AT).project(this.camera);
       // fade out as the sun leaves the screen, so the rays do not snap off at the edge
       const edge = Math.max(Math.abs(sun.x), Math.abs(sun.y));
       rays = ahead ? 1 - THREE.MathUtils.smoothstep(edge, 1.0, 1.6) : 0;
@@ -965,8 +971,16 @@ export class Fx {
     this.quad.render(this.renderer);
   }
 
+  private targetsKey() {
+    const g = this.gfx;
+    return `${+g.ao}${+g.motionBlur}${+g.volumetric}@${this.renderer.getPixelRatio()}`;
+  }
+
+  /** Only the targets the passes in use need: each full-size one is the canvas over again. */
   private buildTargets() {
     this.dropTargets();
+    this.targetsFor = this.targetsKey();
+    const g = this.gfx;
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.w = Math.max(1, size.x);
     this.h = Math.max(1, size.y);
@@ -984,12 +998,14 @@ export class Fx {
       depthTexture: depth,
     });
     const flat = { ...srgb, depthBuffer: false };
-    this.ping = new THREE.WebGLRenderTarget(this.w, this.h, flat);
-    this.pong = new THREE.WebGLRenderTarget(this.w, this.h, flat);
+    if (g.ao || g.motionBlur) this.ping = new THREE.WebGLRenderTarget(this.w, this.h, flat);
+    if (g.ao && g.motionBlur) this.pong = new THREE.WebGLRenderTarget(this.w, this.h, flat);
     // the rays are a soft glow: a quarter of the size each way is plenty
-    this.rays = new THREE.WebGLRenderTarget(Math.ceil(this.w / 4), Math.ceil(this.h / 4), {
-      depthBuffer: false,
-    });
+    if (g.volumetric) {
+      this.rays = new THREE.WebGLRenderTarget(Math.ceil(this.w / 4), Math.ceil(this.h / 4), {
+        depthBuffer: false,
+      });
+    }
     if (this.gfx.ao) {
       // shade is blurry by nature: worked out at half size, a quarter of the pixels
       const [aw, ah] = [Math.ceil(this.w / 2), Math.ceil(this.h / 2)];
@@ -1004,6 +1020,7 @@ export class Fx {
     for (const t of [this.sceneTarget, this.ping, this.pong, this.rays]) t?.dispose();
     this.sceneTarget?.depthTexture?.dispose();
     this.sceneTarget = this.ping = this.pong = this.rays = null;
+    this.targetsFor = '';
     this.gtao?.dispose();
     this.gtao = null;
   }

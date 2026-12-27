@@ -93,7 +93,8 @@ export class Viewmodel {
     if (level === this.level) return;
     this.level = level;
     const fingerMat = level >= 2 ? mat(CHROME.color, CHROME) : sssFx(mat(SKIN));
-    const tipMat = level >= 5 ? glow(0xe599f7, 1.5) : level >= 2 ? glow(0x4dd8ff, 1.2) : sssFx(mat(SKIN));
+    const tipMat =
+      level >= 5 ? glow(0xe599f7, 1.5) : level >= 2 ? glow(0x4dd8ff, 1.2) : sssFx(mat(SKIN));
     for (const h of [...this.hands, ...this.spareArms]) {
       const spare = this.spareArms.includes(h);
       h.root.visible = !spare || level >= 4;

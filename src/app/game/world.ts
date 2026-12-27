@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fuse } from './fuse';
 import { Fx, Gfx, GFX_HEAVY, GfxId, sssFx, SUN_AT, surfaceFx } from './fx';
 import {
   ACHIEVEMENTS,
@@ -60,7 +61,7 @@ export interface WorldHooks {
   /** a menu button on a controller */
   onMenu(action: PadMenu): void;
   /** the frame rate could not keep up: these graphics switches are paused for now */
-  onShed(paused: GfxId[]): void;
+  onShed(paused: GfxId[], blurrier: boolean): void;
 }
 
 interface StationRig {
@@ -265,6 +266,7 @@ export class World {
   private dyson!: THREE.Mesh;
   private orbital = new THREE.Group();
   private sky = new THREE.Color(SKY[0]);
+  private skyGoal = new THREE.Color();
 
   private particles: THREE.InstancedMesh;
   private pPos = new Float32Array(PARTICLES * 3);
@@ -303,7 +305,7 @@ export class World {
     canvas.addEventListener('webglcontextrestored', () =>
       console.warn('[vibe] WebGL context restored'),
     );
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.sharpness));
     this.renderer.shadowMap.enabled = true;
     // variance shadow maps give soft-edged shadows instead of hard stencils
     this.renderer.shadowMap.type = THREE.VSMShadowMap;
@@ -314,7 +316,8 @@ export class World {
     const sun = this.sun;
     sun.position.set(9, 20, 12);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(4096, 4096);
+    // 2048 is plenty for shadows this soft, and a quarter of the memory and blur work of 4096
+    sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, {
       left: -22,
       right: 22,
@@ -325,11 +328,12 @@ export class World {
     });
     sun.shadow.bias = -0.0002;
     sun.shadow.normalBias = 0.02;
-    sun.shadow.radius = 2;
+    sun.shadow.radius = 1.2;
     sun.shadow.blurSamples = 8;
     const founderClutter = clutter();
     this.scene.add(this.hemi, sun, sun.target, founderClutter);
     this.fixedColliders.push(...footprints(founderClutter));
+    fuse(founderClutter, [], false);
 
     // the world outside the office: ground, a city, and somewhere for shipped apps to pile up
     this.ground = new THREE.Mesh(
@@ -542,6 +546,7 @@ export class World {
     }
     this.orbital.position.set(0, 9, -2);
     this.orbital.rotation.z = 0.24;
+    fuse(this.orbital);
     this.orbital.visible = false;
     this.scene.add(this.orbital);
   }
@@ -692,6 +697,7 @@ export class World {
       disposeTree(this.dockSlab);
       this.dockStyle = v.dock || '';
       this.dockSlab = v.dock ? loadingDock(v.dock) : new THREE.Group();
+      fuse(this.dockSlab);
       this.scene.add(this.dockSlab);
     }
     for (const c of this.clouds) {
@@ -911,6 +917,9 @@ export class World {
   private gfxShed: GfxId[] = [];
   private gfxAuto = true;
   private gfxKey = '';
+  /** the most device pixels drawn per CSS pixel: Settings picks it, a slow frame rate lowers it */
+  private sharpness = 2;
+  private sharpnessWanted = 2;
   /** seconds in a row the frame rate has been low (negative: a grace period after a change) */
   private slowFor = -5;
   private perfSince = 0;
@@ -964,7 +973,8 @@ export class World {
     // asking for something again gives it another chance
     if ((changed || !auto) && this.gfxShed.length) {
       this.gfxShed = [];
-      this.hooks.onShed([]);
+      if (this.sharpness !== this.sharpnessWanted) this.applySharpness(this.sharpnessWanted);
+      this.hooks.onShed([], false);
     }
     this.gfxAuto = auto;
     if (changed) this.slowFor = -3;
@@ -990,11 +1000,34 @@ export class World {
     this.slowFor = fps < SLOW_FPS ? this.slowFor + 1 : Math.min(this.slowFor, 0);
     if (this.slowFor < 3) return;
     const next = GFX_HEAVY.find((id) => this.gfxWanted![id] && !this.gfxShed.includes(id));
-    if (!next) return;
+    if (!next) {
+      // nothing left to switch off: draw fewer pixels instead, one notch at a time
+      const lower = this.sharpness > 1.5 ? 1.5 : this.sharpness > 1 ? 1 : 0;
+      if (!lower || window.devicePixelRatio <= lower) return;
+      this.slowFor = -2;
+      this.applySharpness(lower);
+      this.hooks.onShed(this.gfxShed, true);
+      return;
+    }
     this.gfxShed = [...this.gfxShed, next];
     this.slowFor = -2;
     this.applyGraphics();
-    this.hooks.onShed(this.gfxShed);
+    this.hooks.onShed(this.gfxShed, this.sharpness < this.sharpnessWanted);
+  }
+
+  /** How sharp to draw: 2, 1.5 or 1 device pixels per CSS pixel at most (from Settings). */
+  setSharpness(max: number) {
+    if (max === this.sharpnessWanted) return;
+    this.sharpnessWanted = max;
+    this.slowFor = -3;
+    this.applySharpness(max);
+    this.hooks.onShed(this.gfxShed, false);
+  }
+
+  private applySharpness(max: number) {
+    this.sharpness = max;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, max));
+    this.resize();
   }
 
   private render() {
@@ -1709,7 +1742,7 @@ export class World {
 
   private updateSky(dt: number) {
     const g = this.game;
-    this.sky.lerp(new THREE.Color(SKY[Math.min(g.tier, SKY.length - 1)]), 1 - Math.exp(-dt));
+    this.sky.lerp(this.skyGoal.setHex(SKY[Math.min(g.tier, SKY.length - 1)]), 1 - Math.exp(-dt));
     const night = clamp((g.tier - 3) / 4, 0, 1);
     const starMat = this.stars.material as THREE.PointsMaterial;
     starMat.opacity = damp(starMat.opacity, night, 1, dt);

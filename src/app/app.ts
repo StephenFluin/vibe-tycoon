@@ -50,6 +50,14 @@ const STAGE_UI: { id: Stage; emoji: string; name: string; key: string }[] = [
   { id: 'ship', emoji: '🚀', name: 'Ship', key: '4' },
 ];
 
+/** how many device pixels get drawn per CSS pixel, at most: the biggest single cost on a dense screen */
+const SHARPNESS = [
+  { id: 'sharp', name: 'Sharp', hint: 'every pixel the screen has (up to 2×)', max: 2 },
+  { id: 'balanced', name: 'Balanced', hint: 'a little softer, much faster', max: 1.5 },
+  { id: 'fast', name: 'Fast', hint: 'softest: for slow devices', max: 1 },
+] as const;
+type Sharpness = (typeof SHARPNESS)[number]['id'];
+
 const SIGN: Record<Stage, string> = { code: 'BUILD', test: 'TEST', ship: 'SHIP' };
 
 /** Things on screen that are not there on day one; each turns up when it first means something. */
@@ -831,6 +839,16 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               }
             </div>
             <div class="seg small">
+              @for (o of sharpnessOptions; track o.id) {
+                <button [class.on]="sharpness() === o.id" (click)="pickSharpness(o.id)">
+                  {{ o.name }}
+                  <small>{{
+                    blurrier() && sharpness() === o.id ? '⏸ lowered to keep up' : o.hint
+                  }}</small>
+                </button>
+              }
+            </div>
+            <div class="seg small">
               <button [class.on]="gfxAuto()" (click)="toggle(gfxAuto)">
                 Auto <small>pauses the costly ones if the game runs slow</small>
               </button>
@@ -1036,6 +1054,11 @@ export class App implements OnDestroy {
   /** the switches the world has paused for speed (they stay "on" in Settings) */
   protected readonly shed = signal<GfxId[]>([]);
   protected readonly showFps = signal(false);
+  /** how many device pixels to draw per CSS pixel at most; a phone starts in the middle */
+  protected readonly sharpness = signal<Sharpness>(platform.mobile ? 'balanced' : 'sharp');
+  protected readonly sharpnessOptions = SHARPNESS;
+  /** the world has lowered the sharpness by itself to keep the frame rate up */
+  protected readonly blurrier = signal(false);
   /** moving day leaves every bot behind, so the button asks twice */
   protected readonly confirmMove = signal(false);
   /** phone and tablet apps have no keyboard to explain and no window to close */
@@ -1119,9 +1142,13 @@ export class App implements OnDestroy {
       this.sfx,
       {
         onEvent: (e) => this.onEvent(e),
-        onShed: (paused) => {
+        onShed: (paused, blurrier) => {
           const last = paused[paused.length - 1];
           const name = GFX_OPTIONS.find((o) => o.id === last)?.name;
+          if (blurrier && !this.blurrier()) {
+            this.toast('🐢 Running slow: drawing a little less sharply.', 'plain');
+          }
+          this.blurrier.set(blurrier);
           if (name && paused.length > this.shed().length) {
             this.toast(
               `🐢 Running slow: ${name.toLowerCase()} paused (Settings → Graphics).`,
@@ -1762,6 +1789,7 @@ export class App implements OnDestroy {
       }
       if (typeof d.gfxAuto === 'boolean') this.gfxAuto.set(d.gfxAuto);
       if (typeof d.showFps === 'boolean') this.showFps.set(d.showFps);
+      if (SHARPNESS.some((o) => o.id === d.sharpness)) this.sharpness.set(d.sharpness);
       if (d.binds && typeof d.binds === 'object') this.binds.set({ ...DEFAULT_BINDS, ...d.binds });
     } catch {}
     this.applySettings();
@@ -1777,6 +1805,7 @@ export class App implements OnDestroy {
       this.world.input.sensitivity = this.lookSpeed() / 100;
       this.world.input.invertY = this.invertY();
       this.world.calm = this.calm();
+      this.world.setSharpness(SHARPNESS.find((o) => o.id === this.sharpness())!.max);
       this.world.setGraphics(this.gfx(), this.gfxAuto());
     }
     try {
@@ -1795,6 +1824,7 @@ export class App implements OnDestroy {
           gfx: this.gfx(),
           gfxAuto: this.gfxAuto(),
           showFps: this.showFps(),
+          sharpness: this.sharpness(),
           binds: this.binds(),
         }),
       );
@@ -1807,6 +1837,11 @@ export class App implements OnDestroy {
     (which === 'sfx' ? this.sfxMuted : this.musicMuted).set(false);
     this.applySettings();
     if (which === 'sfx') this.sfx.clack();
+  }
+
+  protected pickSharpness(id: Sharpness) {
+    this.sharpness.set(id);
+    this.applySettings();
   }
 
   protected toggleGfx(id: GfxId) {

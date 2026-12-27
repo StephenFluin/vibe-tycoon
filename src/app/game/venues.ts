@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { footprints, Footprint, solid } from './collision';
 import { BULB_SPOT } from './content';
+import { fuse, movingParts } from './fuse';
 import { lightShaft, sssFx, surfaceFx } from './fx';
 import { ball, box, cone, cyl, glow, label, mat, torus } from './helpers';
 
@@ -1379,7 +1381,12 @@ function tower(): Venue {
 
 export function buildVenue(level: number): VenueScene {
   const venue = [garage, officeC, loftB, campusA, tower][Math.min(level, 4)]();
-  return { ...venue, colliders: footprints(venue.group) };
+  // measure the furniture first, then weld everything that stands still into a few meshes
+  const colliders = footprints(venue.group);
+  venue.setFlicker?.(true);
+  const moving = movingParts(venue.group, (dt, t) => venue.update(dt, t));
+  fuse(venue.group, moving, false);
+  return { ...venue, colliders };
 }
 
 // ------------------------------------------------------------------ the city outside
@@ -1398,6 +1405,7 @@ export function city(): THREE.Group {
       }
   });
   const palette = [0x495057, 0x5c5f77, 0x6b7a8f, 0x7a6f8f, 0x54657a];
+  const towers: THREE.BufferGeometry[] = [];
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 90; i++) {
@@ -1409,22 +1417,33 @@ export function city(): THREE.Group {
     if (x > 10 && x < 190 && z > -80 && z < 60) continue;
     const w = 10 + rnd() * 16;
     const h = 20 + rnd() * rnd() * 190;
-    const tex = windows.clone();
-    tex.repeat.set(Math.round(w / 5), Math.round(h / 6));
-    tex.needsUpdate = true;
-    const b = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, w),
-      new THREE.MeshStandardMaterial({
-        color: palette[i % 5],
-        roughness: 0.8,
-        emissive: 0xffffff,
-        emissiveMap: tex,
-        emissiveIntensity: 0.55,
-      }),
-    );
-    b.position.set(x, h / 2, z);
-    g.add(b);
+    // one material and one mesh for the whole skyline: each tower's window count goes into its
+    // texture coordinates, its paint into its vertices
+    const box = new THREE.BoxGeometry(w, h, w).toNonIndexed();
+    const uv = box.attributes['uv'] as THREE.BufferAttribute;
+    const [rx, ry] = [Math.round(w / 5), Math.round(h / 6)];
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * rx, uv.getY(k) * ry);
+    const paint = new THREE.Color(palette[i % 5]);
+    const colors = new Float32Array(uv.count * 3);
+    for (let k = 0; k < uv.count; k++) colors.set([paint.r, paint.g, paint.b], k * 3);
+    box.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    box.translate(x, h / 2, z);
+    towers.push(box);
   }
+  const skyline = new THREE.Mesh(
+    mergeGeometries(towers),
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.8,
+      emissive: 0xffffff,
+      emissiveMap: windows,
+      emissiveIntensity: 0.55,
+    }),
+  );
+  for (const t of towers) t.dispose();
+  // it surrounds the office, so some of it is always in view
+  skyline.frustumCulled = false;
+  g.add(skyline);
   return g;
 }
 
