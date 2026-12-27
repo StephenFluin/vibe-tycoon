@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fx, Gfx, sssFx, SUN_AT, surfaceFx } from './fx';
+import { Fx, Gfx, GFX_HEAVY, GfxId, sssFx, SUN_AT, surfaceFx } from './fx';
 import {
   ACHIEVEMENTS,
   BASE_WALK_SPEED,
@@ -59,6 +59,8 @@ export interface WorldHooks {
   onLocked(): void;
   /** a menu button on a controller */
   onMenu(action: PadMenu): void;
+  /** the frame rate could not keep up: these graphics switches are paused for now */
+  onShed(paused: GfxId[]): void;
 }
 
 interface StationRig {
@@ -139,6 +141,11 @@ const TURN_SPEED = 2.4;
 const MAX_PITCH = 1.25;
 /** horizontal field of view, in degrees */
 const H_FOV = 100;
+
+/** below this many frames a second for a few seconds, the graphics give something up */
+const SLOW_FPS = 42;
+/** how much the floor mirrors, per venue: barely in the garage, like glass in the tower */
+const FLOOR_POLISH = [0.3, 0.2, 0.55, 0.8, 1];
 
 function wrapAngle(a: number) {
   return Math.atan2(Math.sin(a), Math.cos(a));
@@ -663,7 +670,17 @@ export class World {
     this.sun.castShadow = v.light.shadows;
     this.sun.target.position.set(0, 0, -2);
     this.sun.target.updateMatrixWorld();
-    this.fx.setLight({ sunColor: this.sun.color, ground: v.outside }, v.light.hemi);
+    this.fx.setLight(
+      {
+        sunColor: this.sun.color,
+        ground: v.outside,
+        daylight: v.light.shadows,
+        polish: FLOOR_POLISH[Math.min(level, FLOOR_POLISH.length - 1)],
+      },
+      v.light.hemi,
+    );
+    // a new place compiles new shaders: do not blame the graphics for that stutter
+    this.slowFor = -4;
     this.ground.position.y = -v.elevation - 0.3;
     (this.ground.material as THREE.MeshStandardMaterial).color.setHex(v.outside);
     this.city.position.y = -v.elevation - 0.3;
@@ -890,6 +907,12 @@ export class World {
   readonly perf = { fps: 0, calls: 0, triangles: 0 };
   private perfFrames = 0;
   private frameDt = 0.016;
+  private gfxWanted: Gfx | null = null;
+  private gfxShed: GfxId[] = [];
+  private gfxAuto = true;
+  private gfxKey = '';
+  /** seconds in a row the frame rate has been low (negative: a grace period after a change) */
+  private slowFor = -5;
   private perfSince = 0;
 
   start() {
@@ -906,6 +929,7 @@ export class World {
         this.perf.fps = Math.round((this.perfFrames * 1000) / (now - this.perfSince));
         this.perf.calls = info.render.calls;
         this.perf.triangles = info.render.triangles;
+        this.watchFrameRate(this.perf.fps);
         this.perfFrames = 0;
         this.perfSince = now;
       }
@@ -930,11 +954,47 @@ export class World {
     this.raf = requestAnimationFrame(frame);
   }
 
-  /** The graphics switches from Settings (see fx.ts for what each one does and costs). */
-  setGraphics(g: Gfx) {
+  /**
+   * The graphics switches from Settings (see fx.ts for what each one does and costs). With
+   * `auto`, the expensive ones are paused one at a time whenever the frame rate stays low.
+   */
+  setGraphics(g: Gfx, auto: boolean) {
+    const changed = JSON.stringify(g) !== JSON.stringify(this.gfxWanted);
+    this.gfxWanted = { ...g };
+    // asking for something again gives it another chance
+    if ((changed || !auto) && this.gfxShed.length) {
+      this.gfxShed = [];
+      this.hooks.onShed([]);
+    }
+    this.gfxAuto = auto;
+    if (changed) this.slowFor = -3;
+    this.applyGraphics();
+  }
+
+  private applyGraphics() {
+    const g = { ...this.gfxWanted } as Gfx;
+    for (const id of this.gfxShed) g[id] = false;
+    // a steady camera means steady: no smear when it turns
+    if (this.calm) g.motionBlur = false;
+    const key = JSON.stringify(g);
+    if (key === this.gfxKey) return;
+    this.gfxKey = key;
     const scenes = [this.scene, this.hands.scene, this.bodyScene];
     if (this.parade) scenes.push(this.parade.scene);
     this.fx.set(g, scenes);
+  }
+
+  /** Once a second: if the frame rate has stayed low, pause the dearest effect still running. */
+  private watchFrameRate(fps: number) {
+    if (!this.gfxAuto || !this.gfxWanted || this.parade) return;
+    this.slowFor = fps < SLOW_FPS ? this.slowFor + 1 : Math.min(this.slowFor, 0);
+    if (this.slowFor < 3) return;
+    const next = GFX_HEAVY.find((id) => this.gfxWanted![id] && !this.gfxShed.includes(id));
+    if (!next) return;
+    this.gfxShed = [...this.gfxShed, next];
+    this.slowFor = -2;
+    this.applyGraphics();
+    this.hooks.onShed(this.gfxShed);
   }
 
   private render() {

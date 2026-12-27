@@ -1980,3 +1980,21 @@ body.pad canvas {
   text-align: right;
   font-weight: 600;
 }
+
+/* ------------------------------------------------------------ the optional frame-rate counter */
+
+.fps {
+  position: absolute;
+  left: 50%;
+  top: calc(4px + env(safe-area-inset-top, 0px));
+  translate: -50% 0;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgb(27 27 47 / 0.6);
+  border-radius: 8px;
+  pointer-events: none;
+  z-index: 5;
+}

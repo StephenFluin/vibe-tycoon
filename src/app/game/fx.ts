@@ -26,8 +26,13 @@ export const GFX_OPTIONS = [
 export type GfxId = (typeof GFX_OPTIONS)[number]['id'];
 export type Gfx = Record<GfxId, boolean>;
 
-/** Everything a phone can afford; the screen-sized passes and the second scene render stay off. */
-const HEAVY: GfxId[] = ['ao', 'reflections', 'volumetric', 'motionBlur'];
+/**
+ * What gets switched off, in this order, when the frame rate cannot keep up: the second scene
+ * render first, then the screen passes from dearest to cheapest. Phones start with all of these
+ * off, which also keeps them on the plain render path (no off-screen targets at all).
+ */
+export const GFX_HEAVY: GfxId[] = ['reflections', 'ao', 'volumetric', 'motionBlur', 'grade'];
+const HEAVY = GFX_HEAVY;
 
 export function gfxDefaults(mobile: boolean): Gfx {
   const g = {} as Gfx;
@@ -385,15 +390,15 @@ const FINAL_FRAG = /* glsl */ `
     vec3 c = texture2D( tColor, vUv ).rgb;
     if ( uGrade > 0.5 ) {
       // a little more contrast around mid grey, richer colour, cool shadows under warm lights
-      c = pow( max( c, 0.0 ) / 0.18, vec3( 1.1 ) ) * 0.18;
+      c = pow( max( c, 0.0 ) / 0.18, vec3( 1.06 ) ) * 0.18 * 0.96;
       float luma = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-      c = mix( vec3( luma ), c, 1.14 );
-      float warm = smoothstep( 0.0, 0.7, luma );
-      c *= mix( vec3( 0.93, 0.98, 1.09 ), vec3( 1.05, 1.01, 0.94 ), warm );
+      c = mix( vec3( luma ), c, 1.1 );
+      float warm = smoothstep( 0.0, 0.6, luma );
+      c *= mix( vec3( 0.97, 0.99, 1.04 ), vec3( 1.03, 1.0, 0.96 ), warm );
       // highlights roll off instead of clipping flat
-      c = mix( c, 1.0 - exp( - c * 1.6 ) * 0.86, smoothstep( 0.6, 1.4, luma ) );
+      c = mix( c, 1.0 - exp( - c * 1.9 ) * 0.9, smoothstep( 0.55, 1.2, luma ) );
       vec2 q = vUv - 0.5;
-      c *= 1.0 - dot( q, q ) * 0.55;
+      c *= 1.0 - dot( q, q ) * 0.4;
     }
     gl_FragColor = vec4( max( c, 0.0 ), 1.0 );
     #include <colorspace_fragment>
@@ -442,6 +447,7 @@ const MIRROR_VERT = /* glsl */ `
 const MIRROR_FRAG = /* glsl */ `
   uniform sampler2D tDiffuse;
   uniform sampler2D tNoise;
+  uniform float uPolish;
   uniform vec3 color;
   varying vec4 vMirror;
   varying vec3 vWorld;
@@ -455,7 +461,9 @@ const MIRROR_FRAG = /* glsl */ `
     vec4 uvw = vMirror;
     uvw.xy += ( n.r - 0.5 ) * 0.012 * uvw.w;
     vec3 mirror = texture2DProj( tDiffuse, uvw ).rgb;
-    gl_FragColor = vec4( mirror, fresnel * polish * 0.62 );
+    // a bright reflection must not wash out a floor that is already nearly white
+    mirror = min( mirror, vec3( 1.0 ) );
+    gl_FragColor = vec4( mirror, fresnel * polish * 0.6 * uPolish );
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
@@ -499,6 +507,10 @@ export const SUN_AT = new THREE.Vector3(-46, 34, -90);
 /** what the sky needs to know about a venue's light */
 export interface FxLight {
   sunColor: THREE.Color;
+  /** real daylight comes in (big windows, a terrace): the sky lights the room more */
+  daylight: boolean;
+  /** how polished the floor is, 0 to 1: bare concrete barely mirrors, a lobby floor does */
+  polish: number;
   /** colour of the ground outside, which the sky dome shows below the horizon */
   ground: number;
 }
@@ -556,6 +568,8 @@ export class Fx {
   private hemiBase = 1;
 
   private mirror: Reflector | null = null;
+  private polish = { value: 0.6 };
+  private daylight = true;
   private dust: THREE.Points;
   private dustUniforms = {
     uTime: { value: 0 },
@@ -635,7 +649,7 @@ export class Fx {
     this.dome.visible = g.sky;
     this.envDirty = true;
     if (!g.sky) this.dropEnv();
-    this.hemi.intensity = this.hemiBase * (g.sky ? 0.72 : 1);
+    this.applyAmbient();
 
     if (g.softShadows !== was.softShadows) {
       this.renderer.shadowMap.type = g.softShadows ? THREE.VSMShadowMap : THREE.BasicShadowMap;
@@ -669,7 +683,9 @@ export class Fx {
     u['uSunDir'].value.copy(SUN_AT).normalize();
     this.dustUniforms.uColor.value.copy(l.sunColor).lerp(new THREE.Color(0xffffff), 0.5);
     this.hemiBase = hemiIntensity;
-    this.hemi.intensity = hemiIntensity * (this.gfx.sky ? 0.72 : 1);
+    this.daylight = l.daylight;
+    this.polish.value = l.polish;
+    this.applyAmbient();
     this.envDirty = true;
   }
 
@@ -715,10 +731,8 @@ export class Fx {
       this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
       this.skyMat.uniforms['uDisc'].value = 1;
       this.renderer.setRenderTarget(target);
-      for (const s of [this.scene, ...this.alsoLit]) {
-        s.environment = this.env.texture;
-        s.environmentIntensity = 0.32;
-      }
+      for (const s of [this.scene, ...this.alsoLit]) s.environment = this.env.texture;
+      this.applyAmbient();
       old?.dispose();
     }
   }
@@ -794,6 +808,17 @@ export class Fx {
     this.draw(this.finalMat, null);
   }
 
+  /**
+   * The sky adds light, so the hemisphere lamp gives some back: the room ends up about as bright
+   * as it was. Under a roof of lamps the sky gets much less say, or it turns warm wood grey-green.
+   */
+  private applyAmbient() {
+    const sky = this.gfx.sky;
+    this.hemi.intensity = this.hemiBase * (sky ? (this.daylight ? 0.8 : 0.92) : 1);
+    this.scene.environmentIntensity = this.daylight ? 0.2 : 0.07;
+    for (const s of this.alsoLit) s.environmentIntensity = 0.25;
+  }
+
   dispose() {
     this.dropTargets();
     this.dropEnv();
@@ -863,6 +888,7 @@ export class Fx {
           tDiffuse: { value: null },
           textureMatrix: { value: null },
           tNoise: { value: noise().detail },
+          uPolish: this.polish,
         },
         vertexShader: MIRROR_VERT,
         fragmentShader: MIRROR_FRAG,

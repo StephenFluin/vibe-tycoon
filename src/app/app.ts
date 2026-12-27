@@ -120,6 +120,9 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
       <main class="stage">
         <canvas #canvas></canvas>
         <div class="overlay" #overlay></div>
+        @if (showFps()) {
+          <div class="fps">{{ fps() }}</div>
+        }
         @if (shopOpen()) {
           <div class="shop-backdrop" (pointerdown)="dismissShop($event)"></div>
         }
@@ -822,9 +825,18 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
             <div class="seg small gfx">
               @for (o of gfxOptions; track o.id) {
                 <button [class.on]="gfx()[o.id]" (click)="toggleGfx(o.id)">
-                  {{ o.name }} <small>{{ o.hint }}</small>
+                  {{ o.name }}
+                  <small>{{ shed().includes(o.id) ? '⏸ paused to keep up' : o.hint }}</small>
                 </button>
               }
+            </div>
+            <div class="seg small">
+              <button [class.on]="gfxAuto()" (click)="toggle(gfxAuto)">
+                Auto <small>pauses the costly ones if the game runs slow</small>
+              </button>
+              <button [class.on]="showFps()" (click)="toggle(showFps)">
+                FPS counter <small>frames per second, in the corner</small>
+              </button>
             </div>
             @if (padName(); as name) {
               <h3>
@@ -1019,6 +1031,11 @@ export class App implements OnDestroy {
   /** the rendering extras, one switch each; phones start with the expensive ones off */
   protected readonly gfx = signal<Gfx>(gfxDefaults(platform.mobile));
   protected readonly gfxOptions = GFX_OPTIONS;
+  /** let the world pause the expensive switches when the frame rate stays low */
+  protected readonly gfxAuto = signal(true);
+  /** the switches the world has paused for speed (they stay "on" in Settings) */
+  protected readonly shed = signal<GfxId[]>([]);
+  protected readonly showFps = signal(false);
   /** moving day leaves every bot behind, so the button asks twice */
   protected readonly confirmMove = signal(false);
   /** phone and tablet apps have no keyboard to explain and no window to close */
@@ -1102,6 +1119,17 @@ export class App implements OnDestroy {
       this.sfx,
       {
         onEvent: (e) => this.onEvent(e),
+        onShed: (paused) => {
+          const last = paused[paused.length - 1];
+          const name = GFX_OPTIONS.find((o) => o.id === last)?.name;
+          if (name && paused.length > this.shed().length) {
+            this.toast(
+              `🐢 Running slow: ${name.toLowerCase()} paused (Settings → Graphics).`,
+              'plain',
+            );
+          }
+          this.shed.set(paused);
+        },
         onRefresh: () => {
           this.frame.update((n) => n + 1);
           const c = this.game.counts;
@@ -1370,6 +1398,12 @@ export class App implements OnDestroy {
   }
 
   // ---------------------------------------------------------------- template helpers
+
+  /** the corner counter: refreshed with the HUD, though the number itself changes once a second */
+  protected fps(): string {
+    this.frame();
+    return `${this.world?.perf.fps ?? 0} fps`;
+  }
 
   /** the line at the bottom of Settings: how the renderer is coping */
   protected perf(): string {
@@ -1708,9 +1742,6 @@ export class App implements OnDestroy {
 
   // ---------------------------------------------------------------- settings
 
-  /** the graphics last handed to the world: rebuilding its materials is not free */
-  private gfxApplied: Gfx | null = null;
-
   private loadSettings() {
     try {
       const d = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
@@ -1729,6 +1760,8 @@ export class App implements OnDestroy {
         for (const o of GFX_OPTIONS) if (typeof d.gfx[o.id] === 'boolean') g[o.id] = d.gfx[o.id];
         this.gfx.set(g);
       }
+      if (typeof d.gfxAuto === 'boolean') this.gfxAuto.set(d.gfxAuto);
+      if (typeof d.showFps === 'boolean') this.showFps.set(d.showFps);
       if (d.binds && typeof d.binds === 'object') this.binds.set({ ...DEFAULT_BINDS, ...d.binds });
     } catch {}
     this.applySettings();
@@ -1744,7 +1777,7 @@ export class App implements OnDestroy {
       this.world.input.sensitivity = this.lookSpeed() / 100;
       this.world.input.invertY = this.invertY();
       this.world.calm = this.calm();
-      if (this.gfxApplied !== this.gfx()) this.world.setGraphics((this.gfxApplied = this.gfx()));
+      this.world.setGraphics(this.gfx(), this.gfxAuto());
     }
     try {
       localStorage.setItem(
@@ -1760,6 +1793,8 @@ export class App implements OnDestroy {
           invertY: this.invertY(),
           calm: this.calm(),
           gfx: this.gfx(),
+          gfxAuto: this.gfxAuto(),
+          showFps: this.showFps(),
           binds: this.binds(),
         }),
       );
