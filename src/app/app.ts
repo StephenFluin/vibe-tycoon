@@ -47,7 +47,7 @@ type Qty = 1 | 10 | 'max';
 const STAGE_UI: { id: Stage; emoji: string; name: string; key: string }[] = [
   { id: 'code', emoji: '✨', name: 'Build', key: '1' },
   { id: 'test', emoji: '🧪', name: 'Test', key: '2' },
-  { id: 'ship', emoji: '🚀', name: 'Ship', key: '3' },
+  { id: 'ship', emoji: '🚀', name: 'Ship', key: '4' },
 ];
 
 const SIGN: Record<Stage, string> = { code: 'BUILD', test: 'TEST', ship: 'SHIP' };

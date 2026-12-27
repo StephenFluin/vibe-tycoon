@@ -28,8 +28,8 @@ export const STATIONS: StationDef[] = [
   { id: 'ship', label: 'SHIP', x: 10, z: -3, spot: 3.5 },
 ];
 export const BASE_WALK_SPEED = 4.6;
-/** Number keys walk you to a station: the pipeline in order, then the lab. */
-export const STATION_KEYS: FixedStationId[] = ['code', 'test', 'ship', 'lab'];
+/** Number keys walk you to a station, in the order they stand along the room (3 waits for the lab). */
+export const STATION_KEYS: FixedStationId[] = ['code', 'test', 'lab', 'ship'];
 
 /** How much faster hands are at each stage (shipping is just smacking a button). */
 export const MANUAL_FACTOR: Record<Stage, number> = { code: 1, test: 1.5, ship: 3 };
