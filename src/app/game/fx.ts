@@ -848,7 +848,7 @@ export class Fx {
   private updateSky(dt: number, sky: THREE.Color) {
     if (!this.gfx.sky) return;
     (this.skyMat.uniforms['uSky'].value as THREE.Color).copy(sky);
-    this.dome.position.copy(this.camera.position);
+    this.camera.getWorldPosition(this.dome.position);
     this.dome.scale.setScalar(this.camera.far * 0.9);
     this.bakeIn -= dt;
     const moved =
@@ -863,7 +863,11 @@ export class Fx {
       const old = this.env;
       // the baked light is the sky without its sun disc: the sun already has a lamp of its own
       this.skyMat.uniforms['uDisc'].value = 0;
+      // in a headset every render is drawn once per eye, unless told this one is not for the eyes
+      const xr = this.renderer.xr.enabled;
+      this.renderer.xr.enabled = false;
       this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
+      this.renderer.xr.enabled = xr;
       this.skyMat.uniforms['uDisc'].value = 1;
       this.renderer.setRenderTarget(target);
       for (const s of [this.scene, ...this.alsoLit]) s.environment = this.env.texture;

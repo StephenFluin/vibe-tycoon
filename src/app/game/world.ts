@@ -51,6 +51,7 @@ import {
 import { Sfx } from './sfx';
 import { buildVenue, city, loadingDock, ROOM, VenueScene } from './venues';
 import { Viewmodel } from './viewmodel';
+import { Vr, VrSection } from './vr';
 
 export interface WorldHooks {
   onEvent(e: GameEvent): void;
@@ -62,6 +63,11 @@ export interface WorldHooks {
   onMenu(action: PadMenu): void;
   /** the frame rate could not keep up: these graphics switches are paused for now */
   onShed(paused: GfxId[], blurrier: boolean): void;
+  /** the headset went on or came off */
+  onVr(active: boolean): void;
+  /** in the headset: the line of advice, and what the shop has on its shelves */
+  vrHint(): string;
+  vrShop(): VrSection[];
 }
 
 interface StationRig {
@@ -145,6 +151,8 @@ const H_FOV = 100;
 
 /** below this many frames a second for a few seconds, the graphics give something up */
 const SLOW_FPS = 50;
+/** what a headset cannot have: screen passes, and a mirror drawn for one eye */
+const GFX_NOT_IN_VR: GfxId[] = ['reflections', 'ao', 'volumetric', 'motionBlur', 'grade'];
 /** how much the floor mirrors, per venue: barely in the garage, like glass in the tower */
 const FLOOR_POLISH = [0.3, 0.2, 0.55, 0.8, 1];
 
@@ -163,7 +171,6 @@ export class World {
   private camera = new THREE.PerspectiveCamera(68, 1, 0.1, 600);
   private raycaster = new THREE.Raycaster();
   private resizeObserver: ResizeObserver;
-  private raf = 0;
   private last = 0;
   private lastFrameError = 0;
   private t = 0;
@@ -288,6 +295,9 @@ export class World {
   /** the end-of-game parade: the camera is ours, the player's is not */
   private parade: Parade | null = null;
   private paradeBurst = 0;
+  /** the game in a headset (see vr.ts) */
+  private vr: Vr;
+  private headOff = { x: 0, z: 0 };
   constructor(
     private canvas: HTMLCanvasElement,
     private overlay: HTMLElement,
@@ -440,6 +450,25 @@ export class World {
       this.hands.scene,
       this.bodyScene,
     ]);
+
+    this.vr = new Vr(this.renderer, this.camera, game, {
+      turn: (dYaw) => this.vrTurn(dYaw),
+      click: (origin, dir) => {
+        this.raycaster.set(origin, dir);
+        this.clickRay(true);
+      },
+      mash: () => this.tap(),
+      judge: (good) => this.judge(good),
+      hint: () => this.hooks.vrHint(),
+      shop: () => this.hooks.vrShop(),
+      next: () => {
+        const id = this.parade ? null : this.game.nextStop;
+        const st = id && this.stations.find((s) => s.def.id === id);
+        return st ? { label: st.def.label, x: st.spot.x, z: st.spot.z } : null;
+      },
+      changed: (active) => this.vrChanged(active),
+    });
+    this.scene.add(this.vr.rig);
 
     this.lab.setTier(game.tier);
     this.labShown = game.labUnlocked;
@@ -768,6 +797,11 @@ export class World {
   /** A click at normalized screen coords: stations are walked to (or mashed), floor is walked on. */
   private clickAt(nx: number, ny: number) {
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    this.clickRay(this.controls.mouseLook);
+  }
+
+  /** Whatever the raycaster is aimed at just got clicked (by a mouse, a thumb, or a headset's controller). */
+  private clickRay(aimed: boolean) {
     const hits = this.raycaster.intersectObjects(
       this.stations.filter((s) => this.stationShown(s)).map((s) => s.hit),
     );
@@ -777,7 +811,7 @@ export class World {
       else this.goTo(st.def.id);
       return;
     }
-    if (this.game.station && this.controls.mouseLook) {
+    if (this.game.station && aimed) {
       this.tap();
       return;
     }
@@ -821,6 +855,8 @@ export class World {
   /** Rolls the credits (see parade.ts). Returns how long the walk takes. */
   startParade(): number {
     if (this.parade) return 0;
+    // the credits are a film, shot with a camera of their own: watch them on the flat screen
+    this.vr.exit();
     this.controls.releaseMouse();
     this.target = null;
     this.controls.clear();
@@ -867,6 +903,7 @@ export class World {
   /** One mash of the keyboard. (Training runs are bought in the shop or the TRAIN panel, never by mashing.) */
   tap() {
     if (this.game.tap()) {
+      this.vr.pulse(0.35, 25);
       this.hands.mash();
       this.rig.squash();
       this.sfx.clack();
@@ -907,6 +944,73 @@ export class World {
     this.controls.releaseMouse();
   }
 
+  // ---------------------------------------------------------------- the headset
+
+  /** whether this browser has a headset to offer (a Quest's browser does; most others do not) */
+  get vrSupported() {
+    return this.vr.supported;
+  }
+
+  get inVr() {
+    return this.vr.active;
+  }
+
+  /** Into the headset. Call it from a click. */
+  enterVr() {
+    return this.vr.enter();
+  }
+
+  exitVr() {
+    this.vr.exit();
+  }
+
+  /** a toast, for someone who cannot see the page it would have popped up on */
+  vrNote(text: string) {
+    this.vr.note(text);
+  }
+
+  private vrChanged(active: boolean) {
+    this.controls.releaseMouse();
+    this.controls.clear();
+    this.steer = false;
+    this.lookAssist = null;
+    this.gfxKey = '';
+    this.slowFor = -5;
+    if (this.gfxWanted) this.applyGraphics();
+    if (active) {
+      this.pitch = 0;
+    } else {
+      // three hands the canvas back at its old size; the lens is ours to put back
+      this.resize();
+      this.camera.fov = this.fovBase;
+      this.camera.updateProjectionMatrix();
+    }
+    this.hooks.onVr(active);
+    this.hooks.onRefresh();
+  }
+
+  /** A snap turn: about the wearer's head, not the middle of their play space. */
+  private vrTurn(dYaw: number) {
+    const o = this.headOff;
+    this.vr.headOffset(this.yaw, o);
+    const x = o.x;
+    const z = o.z;
+    this.yaw = wrapAngle(this.yaw + dYaw);
+    this.vr.headOffset(this.yaw, o);
+    this.pos.x += x - o.x;
+    this.pos.z += z - o.z;
+  }
+
+  /** the way "forward" points: the head's own heading in a headset, the camera's otherwise */
+  private facing() {
+    return this.vr.active ? this.vr.heading() : this.yaw;
+  }
+
+  private rumble(strength: number, ms: number) {
+    this.controls.pad.rumble(strength, ms);
+    this.vr.pulse(strength, ms);
+  }
+
   // ---------------------------------------------------------------- loop
 
   /** frames per second and what each one costs the GPU, refreshed once a second (shown in Settings) */
@@ -927,8 +1031,8 @@ export class World {
   start() {
     this.last = performance.now();
     this.perfSince = this.last;
-    const frame = (now: number) => {
-      this.raf = requestAnimationFrame(frame);
+    // three runs the loop: the page's own clock stops while a headset is on, and the headset's takes over
+    this.renderer.setAnimationLoop((now: number) => {
       let dt = (now - this.last) / 1000;
       this.last = now;
       this.perfFrames++;
@@ -959,8 +1063,7 @@ export class World {
           console.error('[vibe] frame failed', err);
         }
       }
-    };
-    this.raf = requestAnimationFrame(frame);
+    });
   }
 
   /**
@@ -984,6 +1087,7 @@ export class World {
   private applyGraphics() {
     const g = { ...this.gfxWanted } as Gfx;
     for (const id of this.gfxShed) g[id] = false;
+    if (this.vr.active) for (const id of GFX_NOT_IN_VR) g[id] = false;
     // a steady camera means steady: no smear when it turns
     if (this.calm) g.motionBlur = false;
     const key = JSON.stringify(g);
@@ -996,7 +1100,7 @@ export class World {
 
   /** Once a second: if the frame rate has stayed low, pause the dearest effect still running. */
   private watchFrameRate(fps: number) {
-    if (!this.gfxAuto || !this.gfxWanted || this.parade) return;
+    if (!this.gfxAuto || !this.gfxWanted || this.parade || this.vr.active) return;
     this.slowFor = fps < SLOW_FPS ? this.slowFor + 1 : Math.min(this.slowFor, 0);
     if (this.slowFor < 3) return;
     const next = GFX_HEAVY.find((id) => this.gfxWanted![id] && !this.gfxShed.includes(id));
@@ -1026,12 +1130,22 @@ export class World {
 
   private applySharpness(max: number) {
     this.sharpness = max;
+    // a headset draws at its own size; the setting waits for the flat screen to come back
+    if (this.renderer.xr.isPresenting) return;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, max));
     this.resize();
   }
 
   private render() {
     const r = this.renderer;
+    if (this.vr.active) {
+      // one pass, straight into the headset: no screen passes, and the hands are the controllers
+      this.fx.update(this.frameDt, this.t, this.sky);
+      r.setClearColor(this.sky);
+      r.clear();
+      r.render(this.scene, this.camera);
+      return;
+    }
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     r.setScissorTest(false);
@@ -1093,7 +1207,8 @@ export class World {
   }
 
   dispose() {
-    cancelAnimationFrame(this.raf);
+    this.renderer.setAnimationLoop(null);
+    this.vr.dispose();
     this.resizeObserver.disconnect();
     this.controls.dispose();
     this.fx.dispose();
@@ -1101,6 +1216,7 @@ export class World {
   }
 
   private resize() {
+    if (this.renderer.xr.isPresenting) return;
     const el = this.canvas.parentElement!;
     const w = el.clientWidth || 1;
     const h = el.clientHeight || 1;
@@ -1138,6 +1254,7 @@ export class World {
   private update(dt: number) {
     const g = this.game;
     this.t += dt;
+    this.vr.update(dt);
     this.pose = this.parade ? 'idle' : this.updatePlayer(dt);
     if (this.parade) this.updateParade(dt);
     g.tick(dt);
@@ -1211,15 +1328,25 @@ export class World {
   private updatePlayer(dt: number): Pose {
     const g = this.game;
     const speed = BASE_WALK_SPEED * g.walkMult;
-    const { fwd, strafe, turn } = this.controls.read(this.intent);
+    const vr = this.vr.active;
+    let { fwd, strafe } = this.controls.read(this.intent);
+    const turn = this.intent.turn;
     if (turn) this.look(turn * TURN_SPEED * dt, 0);
+    if (vr) {
+      fwd = clamp(fwd + this.vr.move.fwd, -1, 1);
+      strafe = clamp(strafe + this.vr.move.strafe, -1, 1);
+      // nobody turns a head that someone is wearing
+      this.steer = false;
+      this.lookAssist = null;
+    }
+    const heading = this.facing();
 
     const before = this.pos.clone();
     let moving = false;
     if (fwd || strafe) {
       // forward is where the head points; strafing is at right angles to that
-      const sin = Math.sin(this.yaw);
-      const cos = Math.cos(this.yaw);
+      const sin = Math.sin(heading);
+      const cos = Math.cos(heading);
       // (a stick pushed halfway walks at half speed: fwd and strafe together are at most 1 long)
       this.pos.x += (-sin * fwd + cos * strafe) * speed * dt;
       this.pos.z += (-cos * fwd - sin * strafe) * speed * dt;
@@ -1274,7 +1401,7 @@ export class World {
         this.jumpY = this.jumpV = 0;
         this.landDip = 1;
         this.sfx.thunk(true);
-        this.controls.pad.rumble(0.25, 70);
+        this.rumble(0.25, 70);
       }
     }
     this.landDip = damp(this.landDip, 0, 9, dt);
@@ -1400,7 +1527,7 @@ export class World {
       switch (e.kind) {
         case 'incident':
           this.sfx.alert();
-          this.controls.pad.rumble(0.8, 350);
+          this.rumble(0.8, 350);
           break;
         case 'fixed':
           this.sfx.fixed();
@@ -1795,12 +1922,8 @@ export class World {
 
   /** Confetti right in front of your face. */
   private burstAhead(n: number) {
-    this.burst(
-      this.pos.x - Math.sin(this.yaw) * 2.6,
-      1.2,
-      this.pos.z - Math.cos(this.yaw) * 2.6,
-      n,
-    );
+    const yaw = this.facing();
+    this.burst(this.pos.x - Math.sin(yaw) * 2.6, 1.2, this.pos.z - Math.cos(yaw) * 2.6, n);
   }
 
   private updateParticles(dt: number) {
@@ -1864,6 +1987,8 @@ export class World {
 
   /** Text that floats up from a point in the world, if you happen to be looking that way. */
   private worldFloater(text: string, x: number, y: number, z: number, kind: string) {
+    // the page these float up is not in the headset, and the cash is on the status board anyway
+    if (this.vr.active) return;
     const v = new THREE.Vector3(x, y, z).project(this.camera);
     if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return;
     const w = this.canvas.clientWidth;
@@ -1873,6 +1998,10 @@ export class World {
 
   /** Text about something that happened to you: floats up in the middle of your view. */
   private hudFloater(text: string, kind: string) {
+    if (this.vr.active) {
+      this.vr.note(text);
+      return;
+    }
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     const stack = this.floaters.childElementCount;
@@ -1889,6 +2018,11 @@ export class World {
     // feet bob, wheels glide, hover-hips float
     const hovering = legs >= 4;
     this.hover = damp(this.hover, hovering ? 0.38 : 0, 4, dt);
+    if (this.vr.active) {
+      // the headset is the head: all the world does is carry the play space about (no bob, no shake)
+      this.vr.place(this.pos.x, this.hover + this.jumpY, this.pos.z, this.yaw);
+      return;
+    }
     const bobAmount = legs >= 3 || this.calm || this.jumpY > 0 ? 0 : this.walkBlend;
     const bobY =
       Math.sin(this.bobPhase * 2) * 0.05 * bobAmount + (hovering ? Math.sin(this.t * 2) * 0.04 : 0);

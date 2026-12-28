@@ -32,6 +32,7 @@ import { Sfx } from './game/sfx';
 import { PadMenu } from './game/gamepad';
 import { BIND_LABELS, Binds, DEFAULT_BINDS } from './game/controls';
 import { GFX_OPTIONS, Gfx, GfxId, gfxDefaults, gfxOff } from './game/fx';
+import { VrItem, VrSection } from './game/vr';
 import { World } from './game/world';
 import { platform } from './platform';
 import { VERSION } from './version';
@@ -75,6 +76,13 @@ function padLabel(id: string): string {
     .replace(/\s*\(.*$/, '')
     .trim()
     .slice(0, 40);
+}
+
+/** ...and in a headset, about the things in your hands. */
+function forVr(hint: string): string {
+  return hint
+    .replace(' — WASD, or click it', ' — left stick, or point at it and pull the trigger')
+    .replace('mash SPACE', 'mash A, X or a trigger');
 }
 
 /** The hints are written for a keyboard; on a touch screen they talk about thumbs instead. */
@@ -179,6 +187,11 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               <button class="tool reveal" (click)="openTrophies()" title="Trophies (T)">
                 🏆 {{ game.achieved.size }}/{{ achievements.length }}
                 <kbd>{{ key('trophies') }}</kbd>
+              </button>
+            }
+            @if (vrSupported()) {
+              <button class="tool" (click)="enterVr()" title="Play in your VR headset">
+                🥽 VR
               </button>
             }
             <button class="tool" (click)="openSettings()" title="Settings (O or Esc)">
@@ -692,6 +705,9 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
               <b>Build an app, test it, ship it.</b> Then never do it by hand again.
             </p>
             <button class="go" (click)="start()">Start ➜</button>
+            @if (vrSupported()) {
+              <button class="go ghost" (click)="enterVr()">🥽 Start in VR</button>
+            }
             <p class="keys for-touch">
               Left thumb walks · right thumb looks · tap a thing to go there
             </p>
@@ -856,6 +872,30 @@ const SETTINGS_KEY = 'vibe-tycoon-settings';
                 FPS counter <small>frames per second, in the corner</small>
               </button>
             </div>
+            <h3>
+              VR headset
+              <small>{{
+                vrSupported() ? 'Meta Quest and friends' : 'none found in this browser'
+              }}</small>
+            </h3>
+            @if (vrSupported()) {
+              <button class="go" (click)="enterVr()">🥽 Enter VR</button>
+              <div class="binds pad-map">
+                <span>Walk</span><span>left stick, toward where you look</span> <span>Turn</span
+                ><span>right stick (or your actual neck)</span>
+                <span>Walk to a station or a spot · press a button</span
+                ><span>point at it, pull a trigger</span> <span>Work harder · jump</span
+                ><span><kbd>A</kbd> <kbd>X</kbd> or a trigger</span> <span>Shop</span
+                ><span><kbd>B</kbd> or <kbd>Y</kbd> · right stick scrolls</span>
+                <span>Judge 👎 👍</span><span>right stick left · right</span> <span>Leave VR</span
+                ><span>hold both grips</span>
+              </div>
+            } @else {
+              <small
+                >Open the game in a headset's own browser (on a Meta Quest: the Browser app) and an
+                Enter VR button turns up here and in the top bar.</small
+              >
+            }
             @if (padName(); as name) {
               <h3>
                 Controller <small>{{ name }}</small>
@@ -1046,6 +1086,8 @@ export class App implements OnDestroy {
   protected readonly padName = signal('');
   /** no head bob, caffeine shake or speed-stretched lens, for anyone first-person games make queasy */
   protected readonly calm = signal(false);
+  /** this browser has a headset to offer (asked once, at boot) */
+  protected readonly vrSupported = signal(false);
   /** the rendering extras, one switch each; phones start with the expensive ones off */
   protected readonly gfx = signal<Gfx>(gfxDefaults(platform.mobile));
   protected readonly gfxOptions = GFX_OPTIONS;
@@ -1177,8 +1219,19 @@ export class App implements OnDestroy {
         // clicking back into the world means "I'm playing": put every panel away
         onLocked: () => this.closeMenus(),
         onMenu: (action) => this.onPadMenu(action),
+        // nothing on the page can be seen from inside a headset: every panel goes away
+        onVr: (active) => {
+          if (!active) return;
+          this.closeMenus();
+          this.showSettings.set(false);
+          this.showTrophies.set(false);
+          this.showIntro.set(false);
+        },
+        vrHint: () => forVr(this.hint()),
+        vrShop: () => this.vrShop(),
       },
     );
+    this.world.vrSupported.then((ok) => this.vrSupported.set(ok));
     if (away > 5) this.world.fastForward(away);
     // a save that won while the tab was closing never got its parade
     if (this.game.won && !this.game.creditsSeen) setTimeout(() => this.startCredits(), 1500);
@@ -1408,6 +1461,7 @@ export class App implements OnDestroy {
   }
 
   private toast(text: string, tone: string) {
+    this.world?.vrNote(text);
     const id = ++this.toastId;
     this.toasts.update((list) => [...list.slice(-3), { id, text, tone }]);
     setTimeout(() => this.toasts.update((list) => list.filter((t) => t.id !== id)), 6000);
@@ -1765,6 +1819,170 @@ export class App implements OnDestroy {
       if (lvl && lvl.cost <= g.cash) n++;
     }
     return n;
+  }
+
+  // ---------------------------------------------------------------- the headset
+
+  /** Into VR. A headset has no page to show, so the world draws its own HUD and shop in there. */
+  protected async enterVr() {
+    try {
+      await this.world?.enterVr();
+    } catch (err) {
+      console.warn('[vibe] could not start VR', err);
+      this.toast(
+        '🥽 The headset would not start. Is it awake, and is VR allowed for this site?',
+        'plain',
+      );
+    }
+  }
+
+  /** The shop's shelves, as a plain list: the panel in the headset draws them itself. */
+  private vrShop(): VrSection[] {
+    const g = this.game;
+    const out: VrSection[] = [];
+    const item = (
+      emoji: string,
+      title: string,
+      note: string,
+      cost: number,
+      buy: () => void,
+      can = g.cash >= cost,
+    ): VrItem => ({ emoji, title, note, cost: money(cost), can, buy });
+
+    const laptop = g.nextLaptop;
+    if (laptop) {
+      out.push({
+        title: `💻 Laptop · ${this.laptops[g.laptopTier].name}`,
+        items: [
+          item(
+            '💻',
+            laptop.name,
+            (g.hauling ? `Carries ${fmt(laptop.cap)} builds · ` : '') + '×1.25 your hands',
+            laptop.cost,
+            () => this.buy(g.buyLaptop()),
+          ),
+        ],
+      });
+    }
+
+    if (this.has('network')) {
+      const items: VrItem[] = [];
+      const w = g.nextWifi;
+      if (w)
+        items.push(
+          item('📶', w.name, `BUILD ➜ TEST: ${this.linkText(w.rate)}`, w.cost, () =>
+            this.buy(g.buyWifi()),
+          ),
+        );
+      const b = g.nextBelt;
+      if (b)
+        items.push(
+          item('🛤️', b.name, `TEST ➜ SHIP: ${this.linkText(b.rate)}`, b.cost, () =>
+            this.buy(g.buyBelt()),
+          ),
+        );
+      out.push({ title: '📶 Network', items });
+    }
+
+    const venue = g.nextVenue;
+    if (this.has('hq') && venue) {
+      out.push({
+        title: `🏢 HQ · ${this.venues[g.venue].name}`,
+        items: [
+          item(
+            venue.emoji,
+            this.confirmMove() ? 'Sure? Pull again to move' : 'Move to ' + venue.name,
+            `Bots stay behind. New hires ×${venue.botSpeed} faster, ×${venue.botCost} pricier.`,
+            venue.cost,
+            () => this.moveOut(),
+          ),
+        ],
+      });
+    }
+
+    const model = g.nextModel;
+    if (this.has('model') && model) {
+      out.push({
+        title: `🧠 Model · ${g.model.name}`,
+        items: [
+          {
+            ...item(
+              '🎓',
+              'Train ' + model.name,
+              `×${model.speed} speed for everyone · ×${model.value} app value`,
+              model.cost,
+              () => this.buy(g.buyModel()),
+              g.training === null && g.cash >= model.cost,
+            ),
+            ...(g.training !== null ? { cost: 'training…' } : {}),
+          },
+        ],
+      });
+    }
+
+    const q = this.qty();
+    const bots: VrItem[] = [
+      {
+        emoji: '🔢',
+        title: 'Buying ' + (q === 'max' ? 'as many as you can afford' : '×' + q),
+        note: 'Pull to change: ×1, ×10 or MAX.',
+        cost: '',
+        can: true,
+        buy: () => this.qty.set(q === 1 ? 10 : q === 10 ? 'max' : 1),
+      },
+    ];
+    for (const p of this.producers) {
+      if (!g.producerUnlocked(p.id)) {
+        if (this.firstLocked() === p.id)
+          bots.push({
+            emoji: '🔒',
+            title: '???',
+            note: `Earn ${money(p.unlockAt)} total to unlock.`,
+            cost: '',
+            can: false,
+          });
+        continue;
+      }
+      const n = this.amount(p.id);
+      const cost = g.producerCost(p.id, n);
+      const full = this.full(p.id);
+      bots.push({
+        ...item(
+          p.emoji,
+          `${p.name}  ${g.counts[p.id]}/${this.room(g.cap(p.id))}`,
+          p.stage
+            ? `each ${p.stage}s ${fmt(g.perBot(p.id))}/s`
+            : `bots currently ×${g.rackMult.toFixed(2)} speed`,
+          cost,
+          () => this.buy(g.buyProducer(p.id, n)),
+          !full && g.cash >= cost,
+        ),
+        cost: full ? 'FULL' : (n > 1 ? `×${n} ` : '') + money(cost),
+      });
+    }
+    out.push({ title: '🤖 Bots', items: bots });
+
+    out.push({
+      title: `🛠️ Upgrades · ${g.owned.size}/${this.upgradeCount}`,
+      items: this.upgrades().map((u) =>
+        item(u.emoji, u.name, this.fx(u), u.cost, () => this.buy(g.buyUpgrade(u.id))),
+      ),
+    });
+
+    if (this.has('body')) {
+      const items: VrItem[] = [];
+      for (const t of this.implants) {
+        const lvl = g.nextImplant(t.id);
+        if (lvl)
+          items.push(
+            item(t.emoji, lvl.name, `${t.title}: ${t.effect}`, lvl.cost, () =>
+              this.buy(g.buyImplant(t.id)),
+            ),
+          );
+      }
+      out.push({ title: '🦾 Body', items });
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- settings

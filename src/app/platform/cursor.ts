@@ -46,6 +46,17 @@ export class PointerLockCursor implements CursorCapture {
   }
 }
 
+/** For where there is no mouse worth capturing: never locks, never moves. */
+export class NoCursor implements CursorCapture {
+  readonly locked = false;
+  grab() {}
+  release() {}
+  movement() {
+    return { dx: 0, dy: 0 };
+  }
+  dispose() {}
+}
+
 /** What a shell's window has to be able to do for a soft lock. */
 export interface CursorWindow {
   setGrab(on: boolean): void;

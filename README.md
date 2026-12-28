@@ -23,6 +23,7 @@ Open http://localhost:4200.
 - **1-4** or clicking a station auto-walks you there (1 BUILD, 2 TEST, 3 TRAIN, 4 SHIP); away from a station, **Space** jumps
 - **Space** to work harder at whatever station you are standing at
 - **Controller** (and Steam Deck): left stick walks, right stick looks, **A** works or jumps, the bumpers or d-pad walk to the next station (or judge an answer), **X** walks to what you are looking at, **Y** shop, **Start** settings, **Select** trophies; in menus the stick or d-pad moves, **A** picks, **B** closes
+- **VR headset** (Meta Quest's browser, or any WebXR headset): a **🥽 VR** button appears in the top bar, on the title card and in Settings when the browser has a headset to offer. Left stick walks toward where you look, right stick turns in steps (and scrolls the shop, and judges an answer), point and pull a trigger to walk to a station or press a button, **A**/**X** works or jumps, **B**/**Y** opens the shop, and holding both grips leaves VR
 - Standing at a station loads and unloads your laptop automatically
 - Stand next to your slowest bots to boost them once you have a brain implant
 - Run to incidents to fix them, bump into wandering investors, drink the coffee, boop the cat
@@ -41,6 +42,7 @@ containers of 1M and monoliths of 1B. Progress saves to `localStorage` automatic
 | `src/app/game/game.ts`                   | The economy, with no rendering in it                                                      |
 | `src/app/game/world.ts`                  | The three.js scene, the player and the frame loop                                         |
 | `src/app/game/controls.ts`               | All input: keyboard, mouse-look, and the touch stick, look and tap                        |
+| `src/app/game/vr.ts`                     | The game in a headset (WebXR): controllers, and the status board and shop drawn in-world  |
 | `src/app/game/collision.ts`, `nav.ts`    | What is solid (`solid(thing)` where it is built), and auto-walk's way round it            |
 | `src/app/game/venues.ts`                 | The five HQ buildings and the city outside                                                |
 | `src/app/game/fx.ts`                     | The graphics switches in Settings: noise and normal maps, sky, reflections, screen passes |
